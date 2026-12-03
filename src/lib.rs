@@ -1,4 +1,4 @@
-//! Nigina's tulips: the scene engine (Rust -> WebAssembly, no dependencies).
+//! ASCII tulips: the scene engine (Rust -> WebAssembly, no dependencies).
 //!
 //! Every frame the scene is painted into a grid of character cells with tapered brush strokes
 //! (one brightness and one colour per cell), then packed as RGBA8: the colour plus the index of the
@@ -419,7 +419,7 @@ fn ribbon(g: &Grid, cv: &mut Canvas, s: f32, oy: f32, tw: f32, rim: f32, show: f
 }
 
 // ---------------------------------------------------------------- the greeting
-// "for nigina", written with the same brush before the bouquet opens. A letter is a couple of pen
+// "for you", written with the same brush before the bouquet opens. A letter is a couple of pen
 // strokes in a box where the baseline is y = 0, the top of a small letter is y = -1 and x runs to
 // the right, all in units of that height.
 type Stroke = &'static [P2];
@@ -434,6 +434,9 @@ const LETTER_G: [Stroke; 2] = [BOWL, &[[0.62, -1.0], [0.62, 0.36], [0.54, 0.62],
 const LETTER_A: [Stroke; 2] = [BOWL, &[[0.62, -1.0], [0.62, 0.0]]];
 const LETTER_O: [Stroke; 2] = [BOWL, &[[0.62, -0.70], [0.62, -0.30]]]; // the bowl, closed on the right
 const LETTER_R: [Stroke; 2] = [SHORT, &[[0.0, -0.55], [0.10, -0.84], [0.26, -0.98], [0.44, -1.0]]];
+const U_LEFT: Stroke = &[[0.0, -1.0], [0.0, -0.30], [0.12, -0.07], [0.31, 0.0], [0.50, -0.07], [0.62, -0.30]];
+const LETTER_U: [Stroke; 2] = [U_LEFT, &[[0.62, -1.0], [0.62, 0.0]]];
+const LETTER_Y: [Stroke; 2] = [U_LEFT, &[[0.62, -1.0], [0.62, 0.36], [0.54, 0.62], [0.34, 0.76], [0.13, 0.70], [0.02, 0.52]]]; // a u whose right stroke drops below the line
 const LETTER_F: [Stroke; 2] = [&[[0.30, 0.0], [0.30, -1.30], [0.34, -1.55], [0.46, -1.72], [0.62, -1.75]], &[[0.0, -1.0], [0.60, -1.0]]];
 const LETTER_GAP: f32 = 0.31;
 const WORD_GAP: f32 = 0.85;
@@ -450,6 +453,8 @@ fn letter(c: u8) -> (&'static [Stroke; 2], f32) {
         b'f' => (&LETTER_F, 0.62),
         b'o' => (&LETTER_O, 0.62),
         b'r' => (&LETTER_R, 0.44),
+        b'u' => (&LETTER_U, 0.62),
+        b'y' => (&LETTER_Y, 0.62),
         _ => (&LETTER_I, 0.0),
     }
 }
@@ -463,7 +468,7 @@ fn word_width(word: &[u8]) -> f32 {
 #[inline(never)]
 fn greeting(g: &Grid, cv: &mut Canvas, t: f32, gone: f32) {
     let (wide, rows) = (g.cols as f32 * 0.5, g.rows as f32);
-    let (lead, name): (&[u8], &[u8]) = (b"for", b"nigina");
+    let (lead, name): (&[u8], &[u8]) = (b"for", b"you");
     let (w_lead, w_name) = (word_width(lead), word_width(name));
     let stacked = wide < rows * 1.1; // a narrow screen gets two lines
     let size = if stacked { (0.74 * wide / (w_name + 0.5)).min(rows * 0.115) } else { (0.60 * wide / (w_lead + WORD_GAP + w_name + 0.5)).min(rows * 0.16) };

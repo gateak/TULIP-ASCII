@@ -1,4 +1,4 @@
-// Nigina's tulips are a static site (./web). This Worker has one job: a visitor who arrives over
+// These tulips are a static site (./web). This Worker has one job: a visitor who arrives over
 // plain http is sent to https, so the page never shows as "not secure". Everything else is the files.
 export default {
   fetch(request, env) {

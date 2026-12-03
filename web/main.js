@@ -1,4 +1,4 @@
-// Nigina's tulips: the WebGL front end.
+// The tulips: the WebGL front end.
 //
 // The scene is computed in Rust (tulips.wasm, built from ../src/lib.rs). Every frame it hands back
 // one RGBA cell per character (colour + glyph index). The shaders here draw those cells as glyphs at

@@ -1,6 +1,6 @@
 name: deploy
 
-# Build the Rust scene engine to wasm, then deploy ./web as the nigina-tulips Worker.
+# Build the Rust scene engine to wasm, then deploy ./web as the Worker named in wrangler.toml.
 # Needs two repo secrets: CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
 on:
   push:
