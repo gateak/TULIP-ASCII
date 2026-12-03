@@ -1,0 +1,17 @@
+# Cloudflare Worker for https://nigina.org: the page, its script and the wasm in ./web, plus
+# worker.js, which only sends http visitors to https.
+# Build first (./build.sh), then: CLOUDFLARE_ACCOUNT_ID=<personal account id> npx wrangler deploy
+# (the account id is kept out of the repo; the login can reach several accounts)
+name = "nigina-tulips"
+compatibility_date = "2026-11-01"
+main = "worker.js"
+workers_dev = true # keep https://nigina-tulips.site-export.workers.dev working as well
+routes = [
+  { pattern = "nigina.org", custom_domain = true },
+  { pattern = "www.nigina.org", custom_domain = true },
+]
+
+[assets]
+directory = "./web"
+binding = "ASSETS"
+run_worker_first = true # so worker.js sees http requests before the files are served

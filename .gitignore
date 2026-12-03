@@ -1,0 +1,4 @@
+/target
+/web/tulips.wasm
+/.wrangler
+/.playwright-mcp
