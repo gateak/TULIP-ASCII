@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000">
-<meta name="description" content="hi nigina. A bouquet of tulips drawn with text characters: open it, then sweep across it and it sways.">
+<meta name="description" content="for nigina. A bouquet of tulips drawn with text characters: open it, then sweep across it and it sways.">
 <title>Nigina Tulips</title>
 <link rel="icon" href="data:,">
 <style>
@@ -16,20 +16,20 @@
   #open { position: fixed; left: 50%; top: 75%; transform: translateX(-50%); padding: 1.2em 2em; border: 0; background: none;
     color: #efe6d2; font: 13px/1 Menlo, Consolas, "DejaVu Sans Mono", "Roboto Mono", "Courier New", monospace;
     letter-spacing: .32em; text-indent: .32em; white-space: nowrap; text-shadow: 0 0 12px rgba(255, 240, 210, .5); cursor: pointer;
-    -webkit-tap-highlight-color: transparent; opacity: 0; animation: arrive 1.2s 2.2s forwards, pulse 2.6s 3.4s ease-in-out infinite; }
+    -webkit-tap-highlight-color: transparent; opacity: 0; animation: arrive 1.2s 3.0s forwards, pulse 2.6s 4.2s ease-in-out infinite; }
   #open:focus-visible { outline: 1px dashed #efe6d2; outline-offset: -6px; }
   #open.gone { animation: none; opacity: 0; transition: opacity .5s; pointer-events: none; }
   @media (orientation: portrait) { #open { top: 79%; } }
   @keyframes arrive { to { opacity: .8; } }
   @keyframes pulse { 50% { opacity: .35; } }
-  @media (prefers-reduced-motion: reduce) { #open { animation: arrive 1.2s 2.2s forwards; } }
+  @media (prefers-reduced-motion: reduce) { #open { animation: arrive 1.2s 3.0s forwards; } }
   #note { position: fixed; inset: 0; display: none; place-items: center; padding: 2rem; text-align: center;
     color: #c9c4d8; font: 14px/1.5 Menlo, Consolas, monospace; }
 </style>
 </head>
 <body>
-<h1>hi nigina</h1>
-<canvas id="view" aria-label="hi nigina, written in glowing letters; then a bouquet of tulips drawn with text characters that sways when you sweep across it."></canvas>
+<h1>for nigina</h1>
+<canvas id="view" aria-label="for nigina, written in glowing letters; then a bouquet of tulips drawn with text characters that sways when you sweep across it."></canvas>
 <button id="open" type="button">click to open</button>
 <p id="note">These tulips need WebGL 2 and WebAssembly, which this browser does not offer.</p>
 <script type="module" src="main.js"></script>

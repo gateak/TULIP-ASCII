@@ -61,10 +61,20 @@ precision highp float;
 uniform sampler2D uScene, uBloom;
 uniform vec2 uSize;
 uniform float uGlow;
+uniform vec4 uWarm;                                 // the warm light: middle x, middle y (from the top), half width, half height, as fractions of the screen
+uniform float uWarmAmt;                             // 0 = off, 1 = full
 out vec4 o;
 void main() {
   vec4 s = texelFetch(uScene, ivec2(gl_FragCoord.xy), 0);
-  o = vec4(s.rgb + texture(uBloom, gl_FragCoord.xy / uSize).rgb * uGlow, 1.0);
+  vec3 c = s.rgb + texture(uBloom, gl_FragCoord.xy / uSize).rgb * uGlow;
+  if (uWarmAmt > 0.0) {                             // a soft candle-coloured light behind the bouquet
+    vec2 uv = vec2(gl_FragCoord.x / uSize.x, 1.0 - gl_FragCoord.y / uSize.y);
+    vec2 d = (uv - uWarm.xy) / uWarm.zw;
+    float lit = exp(-1.4 * dot(d, d));
+    float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;   // a little noise, so the dark gradient does not band
+    c += vec3(1.0, 0.56, 0.24) * (0.20 * uWarmAmt * lit) + grain / 255.0 * uWarmAmt;
+  }
+  o = vec4(c, 1.0);
 }`;
 
 async function loadWasm(url) {
@@ -192,7 +202,7 @@ function bind(unit, tex, location) {
   gl.uniform1i(location, unit);
 }
 
-function render(cells) {
+function render(cells, warm) {
   gl.bindTexture(gl.TEXTURE_2D, cellTex);
   gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, cols, rows, gl.RGBA, gl.UNSIGNED_BYTE, cells);
 
@@ -220,6 +230,8 @@ function render(cells) {
   bind(0, scene.tex, p.u.uScene); bind(1, blooms[blooms.length - 1].tex, p.u.uBloom);
   gl.uniform2f(p.u.uSize, W, H);
   gl.uniform1f(p.u.uGlow, GLOW);
+  gl.uniform4f(p.u.uWarm, 0.5, wasm.glow_geom(0), wasm.glow_geom(1), wasm.glow_geom(2));
+  gl.uniform1f(p.u.uWarmAmt, warm);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 
@@ -228,12 +240,14 @@ const t0 = performance.now();
 const clock = (now) => (FROZEN ? START : START + (now - t0) / 1000);
 const pointer = { col: 0, row: 0, on: 0 };
 let live = true, last = 0, cost = 4, slow = false;   // cost: milliseconds a frame takes to compute, smoothed
-let opened = false;
+let opened = false, openAt = 0;
+const ease = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
 
 // Swap the greeting for the bouquet. `at` is the engine time the bouquet starts growing from.
 function open(at) {
   if (opened || !cols) return;
   opened = true;
+  openAt = at;
   wasm.open(at);
   hint.classList.add("gone");
   hint.blur();
@@ -242,8 +256,11 @@ function open(at) {
 function step(now) {                                 // compute and draw one frame
   resize();
   if (SKIP) open(0);
-  const at = wasm.frame(clock(now), pointer.col, pointer.row, pointer.on);
-  if (at) render(new Uint8Array(wasm.memory.buffer, at, cols * rows * 4));
+  const t = clock(now);
+  const at = wasm.frame(t, pointer.col, pointer.row, pointer.on);
+  // the warm light behind the bouquet rises slowly once it is opened, then breathes with the tulips (about 10 s)
+  const warm = opened ? ease((t - openAt) / 6) * (0.94 + 0.06 * Math.sin(t * 0.63)) : 0;
+  if (at) render(new Uint8Array(wasm.memory.buffer, at, cols * rows * 4), warm);
 }
 function loop(now) {
   requestAnimationFrame(loop);

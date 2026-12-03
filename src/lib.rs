@@ -21,11 +21,11 @@ type V3 = [f32; 3];
 type P2 = [f32; 2];
 
 // ---------------------------------------------------------------- settings
-const WAVE_PERIOD: f32 = 14.0; // every idle motion repeats within this many seconds
-const BREATH: f32 = 7.0; // tulips slowly close and open again
-const BREATH_DEPTH: f32 = 0.22;
-const STEM_DUR: f32 = 1.0; // seconds for a stem to grow from the tie to its tip
-const WIND: f32 = 3.0;
+const WAVE_PERIOD: f32 = 20.0; // every idle motion repeats within this many seconds
+const BREATH: f32 = 10.0; // tulips slowly close and open again
+const BREATH_DEPTH: f32 = 0.18;
+const STEM_DUR: f32 = 1.8; // seconds for a stem to grow from the tie to its tip
+const WIND: f32 = 2.4;
 
 const DESIGN_W: f32 = 150.0; // width the bouquet needs, leaves included
 const DESIGN_H: f32 = 160.0; // a wide screen shows this much and crops the stems
@@ -419,7 +419,7 @@ fn ribbon(g: &Grid, cv: &mut Canvas, s: f32, oy: f32, tw: f32, rim: f32, show: f
 }
 
 // ---------------------------------------------------------------- the greeting
-// "hi nigina", written with the same brush before the bouquet opens. A letter is a couple of pen
+// "for nigina", written with the same brush before the bouquet opens. A letter is a couple of pen
 // strokes in a box where the baseline is y = 0, the top of a small letter is y = -1 and x runs to
 // the right, all in units of that height.
 type Stroke = &'static [P2];
@@ -432,6 +432,9 @@ const LETTER_I: [Stroke; 2] = [SHORT, DOT];
 const LETTER_N: [Stroke; 2] = [SHORT, ARCH];
 const LETTER_G: [Stroke; 2] = [BOWL, &[[0.62, -1.0], [0.62, 0.36], [0.54, 0.62], [0.34, 0.76], [0.13, 0.70], [0.02, 0.52]]];
 const LETTER_A: [Stroke; 2] = [BOWL, &[[0.62, -1.0], [0.62, 0.0]]];
+const LETTER_O: [Stroke; 2] = [BOWL, &[[0.62, -0.70], [0.62, -0.30]]]; // the bowl, closed on the right
+const LETTER_R: [Stroke; 2] = [SHORT, &[[0.0, -0.55], [0.10, -0.84], [0.26, -0.98], [0.44, -1.0]]];
+const LETTER_F: [Stroke; 2] = [&[[0.30, 0.0], [0.30, -1.30], [0.34, -1.55], [0.46, -1.72], [0.62, -1.75]], &[[0.0, -1.0], [0.60, -1.0]]];
 const LETTER_GAP: f32 = 0.31;
 const WORD_GAP: f32 = 0.85;
 const SLANT: f32 = 0.16;
@@ -444,6 +447,9 @@ fn letter(c: u8) -> (&'static [Stroke; 2], f32) {
         b'n' => (&LETTER_N, 0.62),
         b'g' => (&LETTER_G, 0.62),
         b'a' => (&LETTER_A, 0.62),
+        b'f' => (&LETTER_F, 0.62),
+        b'o' => (&LETTER_O, 0.62),
+        b'r' => (&LETTER_R, 0.44),
         _ => (&LETTER_I, 0.0),
     }
 }
@@ -457,19 +463,19 @@ fn word_width(word: &[u8]) -> f32 {
 #[inline(never)]
 fn greeting(g: &Grid, cv: &mut Canvas, t: f32, gone: f32) {
     let (wide, rows) = (g.cols as f32 * 0.5, g.rows as f32);
-    let (hi, name): (&[u8], &[u8]) = (b"hi", b"nigina");
-    let (w_hi, w_name) = (word_width(hi), word_width(name));
+    let (lead, name): (&[u8], &[u8]) = (b"for", b"nigina");
+    let (w_lead, w_name) = (word_width(lead), word_width(name));
     let stacked = wide < rows * 1.1; // a narrow screen gets two lines
-    let size = if stacked { (0.74 * wide / (w_name + 0.5)).min(rows * 0.115) } else { (0.60 * wide / (w_hi + WORD_GAP + w_name + 0.5)).min(rows * 0.16) };
+    let size = if stacked { (0.74 * wide / (w_name + 0.5)).min(rows * 0.115) } else { (0.60 * wide / (w_lead + WORD_GAP + w_name + 0.5)).min(rows * 0.16) };
     let mid = rows * 0.47 - 0.6 * size * gone; // it drifts up as it fades
     // each word: its letters, where its baseline starts, and how far along the whole greeting it begins
     let words: [(&[u8], f32, f32); 2] = if stacked {
-        [(hi, -0.5 * w_hi * size, mid - 0.78 * size), (name, -0.5 * w_name * size, mid + 1.77 * size)]
+        [(lead, -0.5 * w_lead * size, mid - 0.78 * size), (name, -0.5 * w_name * size, mid + 1.77 * size)]
     } else {
-        let left = -0.5 * (w_hi + WORD_GAP + w_name) * size;
-        [(hi, left, mid + 0.5 * size), (name, left + (w_hi + WORD_GAP) * size, mid + 0.5 * size)]
+        let left = -0.5 * (w_lead + WORD_GAP + w_name) * size;
+        [(lead, left, mid + 0.5 * size), (name, left + (w_lead + WORD_GAP) * size, mid + 0.5 * size)]
     };
-    let span = (w_hi + w_name) * size;
+    let span = (w_lead + w_name) * size;
     let pen = (0.125 * size).max(0.9);
     let glow = (1.0 - gone) * (0.93 + 0.07 * fsin(t * 1.3)); // it breathes a little while it waits
     let (mut nth, mut done) = (0u32, 0.0f32);
@@ -479,7 +485,7 @@ fn greeting(g: &Grid, cv: &mut Canvas, t: f32, gone: f32) {
             let (strokes, advance) = letter(c);
             for stroke in strokes {
                 // the pen reaches each stroke a moment after the one before
-                let written = sat((t - 0.35 - 0.10 * nth as f32) / 0.42);
+                let written = sat((t - 0.35 - 0.12 * nth as f32) / 0.50);
                 nth += 1;
                 if written <= 0.0 {
                     continue;
@@ -960,6 +966,7 @@ struct Scene {
     dust: Vec<f32>, // brightness of the background specks, per cell
     scale: f32,     // design units -> rows
     oy: f32,        // rows above the bouquet
+    focus: [f32; 3], // where the warm light behind the bouquet sits: height from the top, half width, half height (fractions of the screen)
     seed: u32,
     opened: Option<f64>, // when the greeting was clicked away and the bouquet began to grow
     ptr: P2,
@@ -995,6 +1002,7 @@ impl Scene {
             dust: Vec::new(),
             scale: 1.0,
             oy: 0.0,
+            focus: [0.45, 0.4, 0.4],
             seed,
             opened: None,
             ptr: [0.0, 0.0],
@@ -1043,6 +1051,8 @@ impl Scene {
         let oy = ((rows - FULL_H * s) * 0.5).max(0.0);
         self.scale = s;
         self.oy = oy;
+        // the blooms span roughly y 10..150 and x -75..75 in design units; the light sits in their middle
+        self.focus = [(oy + 82.0 * s) / rows, 78.0 * squeeze * s / (cols * 0.5), 100.0 * s / rows];
         let keep = self.flowers.len() == self.specs.len();
         let mut flowers = Vec::with_capacity(self.specs.len());
         let mut leaves = Vec::new();
@@ -1050,9 +1060,9 @@ impl Scene {
             let k = i as u32;
             let sign = if sp.x < 0.0 { -1.0 } else { 1.0 };
             let bulge = 4.0 * sign * if k % 2 == 1 { 1.0 } else { -0.6 } * s;
-            let start = 0.05 + 0.03 * k as f32; // the stems set off one after another
+            let start = 0.05 + 0.06 * k as f32; // the stems set off one after another
             let end = start + STEM_DUR;
-            let t_open = (1.7 + 1.3 * rnd(i as u32 * 7 + 1)).max(end + 0.6); // never before the stem has arrived
+            let t_open = (3.0 + 2.0 * rnd(i as u32 * 7 + 1)).max(end + 0.6); // never before the stem has arrived
             let pos = [sp.x * squeeze * s, oy + sp.y * s];
             let base = [sp.x * 0.12 * squeeze * s, oy + TIE_Y * s];
             // below the tie the stem keeps going, so the bundle crosses over and fans out again
@@ -1258,7 +1268,7 @@ impl Scene {
         }
 
         // ---- the greeting: alone on the page until it is clicked away, then fading behind the stems
-        let gone = if tg < 0.0 { 0.0 } else { smooth(0.0, 0.8, tg) };
+        let gone = if tg < 0.0 { 0.0 } else { smooth(0.0, 1.4, tg) };
         if gone < 1.0 {
             greeting(still, cv, th, gone);
         }
@@ -1267,7 +1277,7 @@ impl Scene {
         // and here and there a firefly: gold specks in the dark that climb a row every quarter second.
         let fade = smooth(0.0, 0.25, th);
         let fly = 0.5 * smooth(0.6, 2.2, th);
-        let (climb, beat) = ((ts * 4.0) as u32, (ts * 10.0) as u32);
+        let (climb, beat) = ((ts * 2.5) as u32, (ts * 10.0) as u32);
         for r in 0..rows {
             for c in 0..cols {
                 let i = r * cols + c;
@@ -1351,6 +1361,13 @@ pub extern "C" fn glyphs() -> *const u8 {
 #[no_mangle]
 pub extern "C" fn glyph_count() -> u32 {
     scene().glyphs.len() as u32
+}
+
+/// Where the warm light behind the bouquet sits, as fractions of the screen: 0 = its height from
+/// the top, 1 = its half width, 2 = its half height. It is centred across the screen.
+#[no_mangle]
+pub extern "C" fn glow_geom(k: u32) -> f32 {
+    scene().focus[(k as usize).min(2)]
 }
 
 /// Move or restyle one flower (design units; `len` <= 0 hides it). For experiments from the console.
