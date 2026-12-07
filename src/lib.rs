@@ -241,6 +241,8 @@ const LEAF_D: V3 = [0.07, 0.33, 0.21];
 const LEAF_L: V3 = [0.38, 0.74, 0.45];
 const UNDER: V3 = [0.50, 0.73, 0.60];
 const OLD_TIP: V3 = [0.72, 0.68, 0.28];
+const ROSE_LEAF_D: V3 = [0.04, 0.24, 0.13]; // rose leaflets: darker and glossier than a tulip's
+const ROSE_LEAF_L: V3 = [0.20, 0.52, 0.26];
 const RIBBON: V3 = [1.00, 0.91, 0.80];
 const RIBBON_D: V3 = [0.78, 0.52, 0.46];
 
@@ -312,6 +314,7 @@ struct Leaf {
     t_at: f32,  // when the growing stem passes the point this leaf springs from
     shade: f32, // leaves further back are darker
     front: bool,
+    rose: bool, // a small oval toothed leaflet, not a long smooth blade
 }
 
 /// A tulip leaf: broad, pointed, folded along its midrib, with a wavy edge. It rises along the stem
@@ -336,14 +339,19 @@ fn leaf(g: &Grid, cv: &mut Canvas, l: &Leaf, at: (f32, f32, f32), push: f32, tw:
         av[k] = a;
         pts[k] = [x, y];
         let turn = (l.twist * a + l.phase).cos(); // twisting changes how wide the blade looks
-        let shape = (PI * a.powf(0.6)).sin().max(0.0).powf(0.75).max(0.42 * (1.0 - a * 5.0)); // the base clasps the stem
+        let shape = if l.rose {
+            (PI * a.powf(0.75)).sin().max(0.0).powf(0.8) * (1.0 - 0.2 * a) // oval: widest a third of the way up, then a point
+        } else {
+            (PI * a.powf(0.6)).sin().max(0.0).powf(0.75).max(0.42 * (1.0 - a * 5.0)) // the base clasps the stem
+        };
         hws[k] = (wid * shape * (1.0 + 0.07 * (a * 16.0 + l.seed).sin()) * (0.25 + 0.75 * turn.abs())).max(0.06) + rim;
         let bend = l.droop * a.powf(2.2) + l.kink * smooth(l.kink_at - 0.05, l.kink_at + 0.05, a);
         let ang = ang0 + sway * a + l.dir * bend * unfurl;
         x += ang.cos() * len / (N - 1) as f32;
         y += ang.sin() * len / (N - 1) as f32;
     }
-    let (twist, phase, old, shade) = (l.twist, l.phase, l.old, l.shade);
+    let (twist, phase, old, shade, rose) = (l.twist, l.phase, l.old, l.shade, l.rose);
+    let (leaf_d, leaf_l) = if rose { (ROSE_LEAF_D, ROSE_LEAF_L) } else { (LEAF_D, LEAF_L) };
     brush(g, &pts, &hws, &av, |i, a, q, hw| {
         if cv.lum[i] >= 0.0 {
             return;
@@ -354,11 +362,14 @@ fn leaf(g: &Grid, cv: &mut Canvas, l: &Leaf, at: (f32, f32, f32), push: f32, tw:
             return;
         }
         let aq = q.abs();
+        if rose && aq > 0.87 + 0.13 * (a * 11.0 + if q > 0.0 { 0.5 } else { 0.0 }).fract() {
+            return; // a finely toothed edge: eleven small saw teeth along each side
+        }
         let back = fcos(twist * a + phase) < 0.0;
         let lit = if (q > 0.0) != back { 1.0 } else { 0.0 }; // folded like a gutter: one half faces the light
         let mut v = (0.44 + 0.30 * lit + 0.20 * (1.0 - aq).sqrt()) * (0.92 + 0.08 * fcos(q * PI * 5.0));
         if aq < 0.07 {
-            v = if back { 0.74 } else { 0.30 }; // midrib: a groove on top, a ridge underneath
+            v = if rose { 0.68 } else if back { 0.74 } else { 0.30 }; // midrib: a groove on top, a ridge underneath (a pale ridge on a rose leaflet)
         } else if aq > 0.88 {
             v += 0.10; // the thin edge catches light
         }
@@ -366,7 +377,7 @@ fn leaf(g: &Grid, cv: &mut Canvas, l: &Leaf, at: (f32, f32, f32), push: f32, tw:
         let mut c = if back {
             lerp3(scale(UNDER, 0.8), UNDER, 0.4 + 0.6 * (1.0 - aq))
         } else {
-            lerp3(LEAF_D, LEAF_L, 0.3 + 0.45 * lit + 0.25 * (1.0 - aq))
+            lerp3(leaf_d, leaf_l, 0.3 + 0.45 * lit + 0.25 * (1.0 - aq))
         };
         if old {
             mix(&mut c, OLD_TIP, (a - 0.8) * 4.0);
@@ -560,9 +571,15 @@ const CORAL: usize = 7;
 const MAGENTA: usize = 8;
 const LILAC: usize = 9;
 const PEACH: usize = 10;
+const CRIMSON: usize = 11; // a deep red, for roses
+const NAVY: usize = 12; // roses in navy, and in maroon
+const NAVY2: usize = 13;
+const MAROON: usize = 14;
+const MAROON2: usize = 15;
+const TULIP_PALS: usize = 11; // the tulip palettes; the daily colour shift cycles through these only
 
 #[rustfmt::skip]
-static PALS: [Pal; 11] = [
+static PALS: [Pal; 16] = [
     Pal { base: [0.50, 0.10, 0.04], mid: [0.90, 0.06, 0.09], tip: [1.00, 0.24, 0.20], sheen: [1.00, 0.62, 0.55], eye: [0.10, 0.05, 0.14], halo: Some([1.00, 0.82, 0.18]), edge: None, flame: None, anther: INK },
     Pal { base: [1.00, 0.90, 0.84], mid: [0.98, 0.40, 0.62], tip: [1.00, 0.72, 0.84], sheen: [1.00, 0.88, 0.94], eye: [0.98, 0.90, 0.55], halo: None, edge: None, flame: None, anther: GOLD },
     Pal { base: [0.74, 0.86, 0.52], mid: [0.96, 0.96, 0.90], tip: [1.00, 1.00, 0.98], sheen: [1.00, 1.00, 1.00], eye: [0.90, 0.84, 0.30], halo: None, edge: None, flame: None, anther: GOLD },
@@ -574,6 +591,11 @@ static PALS: [Pal; 11] = [
     Pal { base: [0.52, 0.04, 0.28], mid: [0.94, 0.12, 0.56], tip: [1.00, 0.46, 0.78], sheen: [1.00, 0.78, 0.92], eye: [0.96, 0.90, 0.60], halo: None, edge: None, flame: None, anther: GOLD },
     Pal { base: [0.88, 0.82, 0.94], mid: [0.76, 0.60, 0.94], tip: [0.92, 0.82, 1.00], sheen: [1.00, 0.96, 1.00], eye: [0.96, 0.92, 0.70], halo: None, edge: None, flame: None, anther: GOLD },
     Pal { base: [0.98, 0.72, 0.46], mid: [1.00, 0.58, 0.38], tip: [1.00, 0.76, 0.58], sheen: [1.00, 0.92, 0.82], eye: [0.98, 0.86, 0.36], halo: None, edge: None, flame: None, anther: GOLD },
+    Pal { base: [0.30, 0.01, 0.04], mid: [0.62, 0.03, 0.09], tip: [0.84, 0.10, 0.16], sheen: [1.00, 0.50, 0.50], eye: [0.10, 0.02, 0.04], halo: None, edge: None, flame: None, anther: INK },
+    Pal { base: [0.03, 0.05, 0.26], mid: [0.07, 0.14, 0.52], tip: [0.26, 0.42, 0.88], sheen: [0.70, 0.80, 1.00], eye: [0.02, 0.03, 0.12], halo: None, edge: None, flame: None, anther: INK },
+    Pal { base: [0.05, 0.03, 0.22], mid: [0.12, 0.10, 0.44], tip: [0.34, 0.34, 0.80], sheen: [0.78, 0.76, 1.00], eye: [0.03, 0.02, 0.10], halo: None, edge: None, flame: None, anther: INK },
+    Pal { base: [0.17, 0.00, 0.04], mid: [0.38, 0.02, 0.09], tip: [0.58, 0.07, 0.16], sheen: [0.96, 0.42, 0.48], eye: [0.08, 0.01, 0.03], halo: None, edge: None, flame: None, anther: INK },
+    Pal { base: [0.22, 0.01, 0.07], mid: [0.46, 0.04, 0.14], tip: [0.66, 0.12, 0.24], sheen: [0.98, 0.50, 0.58], eye: [0.09, 0.01, 0.04], halo: None, edge: None, flame: None, anther: INK },
 ];
 
 // ---------------------------------------------------------------- the tulip, in 3D
@@ -582,7 +604,8 @@ static PALS: [Pal; 11] = [
 // from any angle.
 const NP: usize = 11; // points along a petal
 const STRIPS: usize = 3; // strips per petal
-const RINGS: usize = 3; // most rings a flower can have
+const RINGS: usize = 4; // most rings a flower can have
+const MAXP: usize = 20; // and most petals
 const BETA_MAX: f32 = 1.152; // a petal wraps at most 66 degrees to each side of its midrib
 const SHADOW: f32 = 0.7; // how dark it gets just beyond a petal's edge
 const FLOOR: f32 = 0.5; // and the darkest that overlapping shadows may get
@@ -590,11 +613,17 @@ const AVP: [f32; NP] = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0];
 
 /// A kind of tulip: how many rings of petals it has and how a petal is cut.
 struct Form {
-    rings: usize, // rings of three petals: 2 for a single tulip, 3 for a double
-    width: f32,   // half width of a petal, as a fraction of its length
-    point: f32,   // how pointed the tip is
-    flare: f32,   // how far the tips curl outward once the flower opens (radians)
-    fringe: bool, // a finely cut edge
+    rings: usize,   // rings of petals: 2 for a single tulip, 3 for a double, 4 for a rose
+    per: usize,     // petals in a ring: 3 for a tulip, 5 for a rose
+    width: f32,     // half width of a petal, as a fraction of its length
+    point: f32,     // how pointed the tip is (low = round)
+    flare: f32,     // how far the tips curl outward once the flower opens (radians)
+    fringe: bool,   // a finely cut edge
+    lean_in: f32,   // how much further each inner ring leans in at the tip (radians)
+    stamens: bool,  // stamens show when you look into the open flower
+    eye: bool,      // a contrasting blotch at the bottom of the cup
+    taper: f32,     // how much shorter each inner ring is (negative: the inner petals rise above the outer ones)
+    edge: f32,      // 0 = smooth; above 0 draws a dark outline round each petal and brightens its rolled lip
 }
 
 const CUP: usize = 0; // the classic egg-shaped cup
@@ -602,13 +631,19 @@ const LILY: usize = 1; // slim and waisted, pointed tips that curl outward
 const FRINGED: usize = 2; // a cup with finely cut edges
 const DOUBLE: usize = 3; // three rings of petals, full like a peony
 
+const ROSE: usize = 4; // many rounded petals in staggered rings, the inner ones furled in
+
 #[rustfmt::skip]
-static FORMS: [Form; 4] = [
-    Form { rings: 2, width: 0.36, point: 0.65, flare: 0.00, fringe: false },
-    Form { rings: 2, width: 0.32, point: 1.05, flare: 0.60, fringe: false },
-    Form { rings: 2, width: 0.36, point: 0.60, flare: 0.00, fringe: true },
-    Form { rings: 3, width: 0.38, point: 0.60, flare: 0.12, fringe: false },
+static FORMS: [Form; 5] = [
+    Form { rings: 2, per: 3, width: 0.36, point: 0.65, flare: 0.00, fringe: false, lean_in: 0.07, stamens: true, eye: true, taper: 0.06, edge: 0.0 },
+    Form { rings: 2, per: 3, width: 0.32, point: 1.05, flare: 0.60, fringe: false, lean_in: 0.07, stamens: true, eye: true, taper: 0.06, edge: 0.0 },
+    Form { rings: 2, per: 3, width: 0.36, point: 0.60, flare: 0.00, fringe: true, lean_in: 0.07, stamens: true, eye: true, taper: 0.06, edge: 0.0 },
+    Form { rings: 3, per: 3, width: 0.38, point: 0.60, flare: 0.12, fringe: false, lean_in: 0.07, stamens: true, eye: true, taper: 0.06, edge: 0.0 },
+    Form { rings: 3, per: 5, width: 0.50, point: 0.40, flare: 0.28, fringe: false, lean_in: 0.17, stamens: false, eye: false, taper: -0.10, edge: 0.5 },
 ];
+
+/// Rose colourways, two shades each so neighbouring roses stay apart: red, navy, maroon.
+const ROSE_SETS: [[usize; 2]; 3] = [[RED, CRIMSON], [NAVY, NAVY2], [MAROON, MAROON2]];
 
 /// Side profile of one ring of petals: height along the axis, radius, slope, and how far each
 /// petal wraps around the cup at every point along its length.
@@ -669,7 +704,7 @@ fn tulip(g: &Grid, cv: &mut Canvas, light: V3, tw: f32, rim: f32, b: &Bloom) {
     let mut prof: [Prof; RINGS] = Default::default();
     for (ring, p) in prof.iter_mut().enumerate().take(rings) {
         let rk = ring as f32;
-        let (len, rho, tip) = (size * (1.0 - 0.06 * rk), 1.0 - 0.11 * rk, th_tip - rad(4.0) * rk);
+        let (len, rho, tip) = (size * (1.0 - form.taper * rk), 1.0 - 0.11 * rk, th_tip - form.lean_in * rk);
         let slope = |a: f32| tip + (th_base - tip) * (1.0 - a) * (1.0 - a) + flare * smooth(0.5, 1.0, a);
         let (mut h, mut r) = (0.0f32, 0.0f32);
         for i in 0..NP {
@@ -692,9 +727,9 @@ fn tulip(g: &Grid, cv: &mut Canvas, light: V3, tw: f32, rim: f32, b: &Bloom) {
 
     // Cut the petals into strips and sort them far to near:
     // far wall (outer ring first) -> near wall (inner ring first, outer ring nearest).
-    let petals = rings * 3;
+    let petals = rings * form.per;
     let mut strips: Vec<Strip> = Vec::with_capacity(petals * STRIPS);
-    let (mut gdepth, mut gcount) = ([0.0f32; RINGS * 6], [0.0f32; RINGS * 6]);
+    let (mut gdepth, mut gcount) = ([0.0f32; MAXP * 2], [0.0f32; MAXP * 2]);
     for k in 0..petals {
         let ring = k % rings;
         let p = &prof[ring];
@@ -743,7 +778,7 @@ fn tulip(g: &Grid, cv: &mut Canvas, light: V3, tw: f32, rim: f32, b: &Bloom) {
             2 * rings - 1 - s.ring
         }
     };
-    let mut order = [0usize; RINGS * 3 * STRIPS];
+    let mut order = [0usize; MAXP * STRIPS];
     let n = strips.len();
     for (k, o) in order.iter_mut().enumerate().take(n) {
         *o = k;
@@ -761,7 +796,7 @@ fn tulip(g: &Grid, cv: &mut Canvas, light: V3, tw: f32, rim: f32, b: &Bloom) {
     let dim = 0.55 + 0.45 * bright;
     let inv = 1.0 / STRIPS as f32;
     let petal_seed = b.seed as u32;
-    let show = smooth(0.25, 0.6, o); // stamens: visible when looking down into an open cup
+    let show = if form.stamens { smooth(0.25, 0.6, o) } else { 0.0 }; // stamens: visible when looking down into an open cup
     let mut stamens_done = show <= 0.0 || a3[2] < 0.05;
     let mut group = usize::MAX;
     // Paint nearest first. The stamens stand between the near wall and the far one.
@@ -827,17 +862,22 @@ fn tulip(g: &Grid, cv: &mut Canvas, light: V3, tw: f32, rim: f32, b: &Bloom) {
                 // inside the cup: darker the deeper you look, with the eye at the bottom
                 let w = (0.5 - 0.5 * nl).max(0.0);
                 v = (0.24 + 0.62 * w * w.sqrt()) * (0.45 + 0.55 * smooth(0.15, 0.95, a));
-                if let Some(h) = pal.halo {
-                    mix(&mut c, h, 1.0 - smooth(0.2, 0.36, a));
+                if form.eye {
+                    if let Some(h) = pal.halo {
+                        mix(&mut c, h, 1.0 - smooth(0.2, 0.36, a));
+                    }
+                    mix(&mut c, pal.eye, 1.0 - smooth(0.1, 0.26, a));
                 }
-                mix(&mut c, pal.eye, 1.0 - smooth(0.1, 0.26, a));
             } else {
                 let w = (0.5 + 0.5 * nl).max(0.0);
                 let mut l = (0.27 + 0.73 * w * w.sqrt()) * (0.8 + 0.25 * sat(a * 2.5)); // the base of the cup is in shade
                 if aq > 0.86 {
-                    l *= 1.12; // thin petal edge catching the light
-                } else if aq < 0.06 && a > 0.12 && a < 0.9 {
+                    l *= 1.12 - 1.4 * form.edge; // thin petal edge catching the light (a dark outline on a rose)
+                } else if form.edge == 0.0 && aq < 0.06 && a > 0.12 && a < 0.9 {
                     l *= 0.86; // midrib
+                }
+                if a > 0.86 && aq < 0.8 {
+                    l *= 1.0 + 0.5 * form.edge; // the rolled lip of a rose petal
                 }
                 v = l;
                 if let Some(fl) = pal.flame {
@@ -934,6 +974,7 @@ struct Flower {
     pos: P2, // where the cup sits when nothing pushes it
     len: f32,
     lean: f32,
+    tilt: f32, // turns the cup sideways on the screen (radians); roses each face a different way
     bright: f32,
     open: f32,
     form: usize,
@@ -975,6 +1016,7 @@ struct Scene {
     gust_v: f32,
     lag: [f32; 3], // the same lean arriving later and later up the stems
     t_last: f64,
+    flower: u32,     // 0 = tulips, 1..3 = red, navy, maroon roses
 }
 
 const LIGHT: V3 = [-0.5, -0.6, 0.62]; // from the upper left, in front
@@ -1011,6 +1053,7 @@ impl Scene {
             gust_v: 0.0,
             lag: [0.0; 3],
             t_last: 0.0,
+            flower: 0,
         }
     }
 
@@ -1054,6 +1097,7 @@ impl Scene {
         // the blooms span roughly y 10..150 and x -75..75 in design units; the light sits in their middle
         self.focus = [(oy + 82.0 * s) / rows, 78.0 * squeeze * s / (cols * 0.5), 100.0 * s / rows];
         let keep = self.flowers.len() == self.specs.len();
+        let rose = self.flower >= 1;
         let mut flowers = Vec::with_capacity(self.specs.len());
         let mut leaves = Vec::new();
         for (i, sp) in self.specs.iter().enumerate() {
@@ -1077,6 +1121,38 @@ impl Scene {
                 let fv0 = ((TIE_Y - (DESIGN_H - 4.0)) / (TIE_Y - sp.y)).max(0.04).min(0.6);
                 for j in 0..(if front { 2u32 } else { 1 }) {
                     let sd = i as u32 * 31 + j * 7 + 3;
+                    if rose {
+                        // A rose leaf is three small toothed leaflets joined at one point, not one long blade
+                        // like a tulip's. It sits higher up the stem and angles away from it.
+                        let rfrac = (fv0 + (0.42 + 0.26 * j as f32 + 0.12 * rnd(sd)) * (1.0 - fv0)).max(0.1).min(0.9);
+                        let (_, _, sa) = path_at(&path, rfrac);
+                        let outward = if sp.x.abs() < 6.0 { if k.is_multiple_of(2) { -1.0 } else { 1.0 } } else { sign };
+                        let side = if j == 0 { outward } else { -outward };
+                        let swing = side * rad(46.0 + 14.0 * rnd(sd + 1));
+                        for (m, (turn, share)) in [(0.0f32, 1.0f32), (-0.80, 0.76), (0.80, 0.76)].into_iter().enumerate() {
+                            let (dang, sdm) = (swing + turn, sd + 40 * (m as u32 + 1));
+                            leaves.push(Leaf {
+                                owner: i,
+                                frac: rfrac,
+                                dang,
+                                dir: if (sa + dang).cos() >= 0.0 { 1.0 } else { -1.0 },
+                                seed: sdm as f32,
+                                len: (17.0 + 4.0 * rnd(sdm + 2)) * share * s,
+                                wid: (6.4 + 1.2 * rnd(sdm + 3)) * share * s,
+                                droop: rad(10.0 + 14.0 * rnd(sdm + 4)),
+                                kink: 0.0,
+                                kink_at: 0.7,
+                                twist: 0.15,
+                                phase: (rnd(sdm + 9) - 0.5) * 0.3,
+                                old: false,
+                                t_at: start + STEM_DUR * (1.0 - (1.0 - rfrac).cbrt()),
+                                shade: 0.64 + (sp.bright - 0.76) / 0.24 * 0.36,
+                                front: front && j == 0,
+                                rose: true,
+                            });
+                        }
+                        continue;
+                    }
                     let frac = (fv0 + (0.03 + 0.11 * j as f32 + 0.05 * rnd(sd)) * (1.0 - fv0)).max(0.04).min(0.82);
                     let (_, _, sa) = path_at(&path, frac);
                     let outward = if sp.x.abs() < 6.0 { if k.is_multiple_of(2) { -1.0 } else { 1.0 } } else { sign };
@@ -1099,6 +1175,7 @@ impl Scene {
                         t_at: start + STEM_DUR * (1.0 - (1.0 - frac).cbrt()),
                         shade: 0.64 + (sp.bright - 0.76) / 0.24 * 0.36,
                         front: front && j == 0,
+                        rose: false,
                     });
                 }
             }
@@ -1106,15 +1183,17 @@ impl Scene {
                 let f: &Flower = &self.flowers[i];
                 (f.pal, f.sway, f.sway_v)
             } else {
-                ((sp.pal + self.seed as usize) % PALS.len(), 0.0, 0.0)
+                let p = (sp.pal + self.seed as usize) % TULIP_PALS;
+                (if rose { ROSE_SETS[self.flower as usize - 1][p % 2] } else { p }, 0.0, 0.0)
             };
             flowers.push(Flower {
                 pos,
-                len: sp.len * s,
-                lean: sp.lean.max(-0.95).min(0.95),
+                len: sp.len * s * if rose { 0.88 } else { 1.0 }, // a rose head is rounder, so a little smaller
+                lean: (if rose { 0.40 + 0.16 * rnd(i as u32 * 11 + 3) } else { sp.lean }).max(-0.95).min(0.95), // each rose faces a different way: some toward us, some more side-on
+                tilt: if rose { (rnd(i as u32 * 13 + 7) - 0.5) * 0.6 } else { 0.0 },
                 bright: sp.bright,
-                open: sp.open,
-                form: sp.form % FORMS.len(),
+                open: if rose { 0.66 } else { sp.open },
+                form: if rose { ROSE } else { sp.form % FORMS.len() },
                 base,
                 foot,
                 bulge,
@@ -1221,6 +1300,7 @@ impl Scene {
                 let size = f.len * (0.35 + 0.65 * swell) * (0.6 + 0.4 * opening.max(ripe * 0.7));
                 // the cup carries on from its stem, tips toward us, nods a little, and leans into a push
                 let (_, _, top) = path_at(path, 1.0);
+                let top = top + f.tilt;
                 let flat = (1.0 - f.lean * f.lean).sqrt();
                 let axis = [
                     top.cos() * flat + 0.04 * wave(tw, 3.0, i as f32) + 0.5 * f.sway / f.reach + 0.02 * (lag[2] - lag[0]) / s,
@@ -1368,6 +1448,18 @@ pub extern "C" fn glyph_count() -> u32 {
 #[no_mangle]
 pub extern "C" fn glow_geom(k: u32) -> f32 {
     scene().focus[(k as usize).min(2)]
+}
+
+/// Choose the flower: 0 = tulips (the default), 1 = red roses, 2 = navy roses, 3 = maroon roses.
+/// Takes effect at once.
+#[no_mangle]
+pub extern "C" fn set_flower(kind: u32) {
+    let sc = scene();
+    sc.flower = kind.min(3);
+    if sc.grid.cols > 0 {
+        sc.flowers.clear(); // drop live state so the new kind and colours take effect
+        sc.layout();
+    }
 }
 
 /// Move or restyle one flower (design units; `len` <= 0 hides it). For experiments from the console.

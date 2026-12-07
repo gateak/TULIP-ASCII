@@ -8,13 +8,32 @@
 
 const canvas = document.getElementById("view");
 const hint = document.getElementById("open");
+const again = document.getElementById("again");
 const query = new URLSearchParams(location.search);
 // For checking and screenshots: ?t=9 skips the greeting and starts 9 s into the bouquet,
 // ?hi=2 starts 2 s into the greeting, and adding &freeze holds that moment.
 const SKIP = query.has("t");
 const START = parseFloat(query.get("t") ?? query.get("hi")) || 0;
 const FROZEN = query.has("freeze");
-const SEED = parseInt(query.get("seed"), 10) || 0;  // ?seed=3 starts with another set of colours
+// The colours change with the day (the local calendar day, so it turns over at her midnight), so each
+// visit shows a slightly different bouquet. ?seed=3 pins one for checking; ?seed=0 is the original.
+const today = new Date();
+const DAY = Math.floor(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) / 86400000);
+const SEED = query.has("seed") ? (parseInt(query.get("seed"), 10) || 0) : DAY;
+// ?flower=rose (red), navy or maroon swaps the tulips for roses. Without it the page remembers what she
+// last chose, and on a return visit offers "something new" (the order below is the order it cycles in).
+const KINDS = { rose: 1, red: 1, navy: 2, blue: 2, maroon: 3 };
+const NEXT = [2, 3, 1, 0];                         // tulips -> navy -> maroon -> red -> tulips
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+};
+const PINNED = query.has("flower") || query.has("t") || query.has("freeze");   // checking, not visiting
+const visits = parseInt(store.get("nt-visits"), 10) || 0;
+if (!PINNED) store.set("nt-visits", String(visits + 1));
+const RETURNING = query.has("again") || (!PINNED && visits > 0);
+let flower = KINDS[query.get("flower")] ?? (PINNED ? 0 : Math.min(3, parseInt(store.get("nt-flower"), 10) || 0));
+let flowerSet = false;
 const FONT = 'Menlo, Consolas, "DejaVu Sans Mono", "Roboto Mono", "Courier New", monospace';
 const GLOW = 0.6;
 
@@ -185,6 +204,7 @@ function resize() {
   ch = cw * 2;
   cols = Math.ceil(W / cw); rows = Math.ceil(H / ch);
   wasm.init(cols, rows, SEED);
+  if (!flowerSet) { wasm.set_flower(flower); flowerSet = true; }   // once, after the first layout
 
   if (atlasFor !== `${cw}x${ch}`) buildAtlas();
   if (cellTex) gl.deleteTexture(cellTex);
@@ -241,6 +261,7 @@ const clock = (now) => (FROZEN ? START : START + (now - t0) / 1000);
 const pointer = { col: 0, row: 0, on: 0 };
 let live = true, last = 0, cost = 4, slow = false;   // cost: milliseconds a frame takes to compute, smoothed
 let opened = false, openAt = 0;
+let switching = false, askAt = 8;   // askAt: seconds after opening before the offer appears
 const ease = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
 
 // Swap the greeting for the bouquet. `at` is the engine time the bouquet starts growing from.
@@ -258,6 +279,9 @@ function step(now) {                                 // compute and draw one fra
   if (SKIP) open(0);
   const t = clock(now);
   const at = wasm.frame(t, pointer.col, pointer.row, pointer.on);
+  if (RETURNING && opened && !again.classList.contains("show") && !switching && t - openAt > askAt) {
+    again.classList.add("show");
+  }
   // the warm light behind the bouquet rises slowly once it is opened, then breathes with the tulips (about 10 s)
   const warm = opened ? ease((t - openAt) / 6) * (0.94 + 0.06 * Math.sin(t * 0.63)) : 0;
   if (at) render(new Uint8Array(wasm.memory.buffer, at, cols * rows * 4), warm);
@@ -296,6 +320,25 @@ canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 hint.addEventListener("click", () => open(clock(performance.now())));   // also reached with Enter or Space
 if (matchMedia("(pointer: coarse)").matches) hint.textContent = "tap to open";
 if (SKIP) hint.classList.add("gone");
+
+// "I see you're back": after a while on a return visit, offer the next flower. The picture fades out,
+// swaps, and fades back in; the choice is remembered for next time.
+again.textContent = matchMedia("(pointer: coarse)").matches ? "you came back. tap for something new" : "you came back. click for something new";
+again.addEventListener("click", () => {
+  if (switching) return;
+  switching = true;
+  again.classList.remove("show");
+  canvas.style.opacity = "0";
+  setTimeout(() => {
+    flower = NEXT[flower];
+    wasm.set_flower(flower);
+    if (!PINNED) store.set("nt-flower", String(flower));
+    canvas.style.opacity = "1";
+    again.textContent = "and once more?";
+    askAt = (clock(performance.now()) - openAt) + 14;   // offer another a while later
+    switching = false;
+  }, 700);
+});
 
 canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); live = false; });
 canvas.addEventListener("webglcontextrestored", () => { setupGL(); live = true; });
