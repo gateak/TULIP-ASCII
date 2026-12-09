@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000">
-<meta name="description" content="for nigina. A bouquet of tulips drawn with text characters: open it, then sweep across it and it sways.">
+<meta name="description" content="for nigina. A bouquet of flowers drawn with text characters: open it, then sweep across it and it sways.">
 <title>Nigina Tulips</title>
 <meta name="robots" content="noindex">
 <meta property="og:type" content="website">
@@ -32,11 +32,14 @@
   @keyframes arrive { to { opacity: .8; } }
   @keyframes pulse { 50% { opacity: .35; } }
   @media (prefers-reduced-motion: reduce) { #open { animation: arrive 1.2s 3.0s forwards; } }
-  #again { position: fixed; left: 50%; bottom: 3%; transform: translateX(-50%); padding: 1.2em 2em; border: 0; background: none;
-    color: #efe6d2; font: 13px/1 Menlo, Consolas, "DejaVu Sans Mono", "Roboto Mono", "Courier New", monospace;
-    letter-spacing: .24em; text-indent: .24em; white-space: nowrap; text-shadow: 0 0 6px #000, 0 0 14px #000, 0 0 22px #000; cursor: pointer;
+  #again { position: fixed; right: max(3%, env(safe-area-inset-right)); top: max(3%, env(safe-area-inset-top)); padding: .8em 1.3em; border: 0; border-radius: 2em;
+    background: rgba(0, 0, 0, .55); box-shadow: 0 0 24px 14px rgba(0, 0, 0, .55);
+    color: #f6eedc; font: 13px/1 Menlo, Consolas, "DejaVu Sans Mono", "Roboto Mono", "Courier New", monospace;
+    letter-spacing: .18em; text-indent: .18em; white-space: nowrap; text-shadow: 0 0 10px rgba(255, 240, 210, .45); cursor: pointer;
     opacity: 0; pointer-events: none; transition: opacity 1.6s; -webkit-tap-highlight-color: transparent; }
-  #again.show { opacity: .8; pointer-events: auto; }
+  #again.show { opacity: 1; pointer-events: auto; animation: nudge 2.6s ease-in-out infinite; }
+  @keyframes nudge { 50% { opacity: .62; } }
+  @media (prefers-reduced-motion: reduce) { #again.show { animation: none; } }
   #again:focus-visible { outline: 1px dashed #efe6d2; outline-offset: -6px; }
   canvas { transition: opacity .7s; }
   #note { position: fixed; inset: 0; display: none; place-items: center; padding: 2rem; text-align: center;
@@ -45,10 +48,11 @@
 </head>
 <body>
 <h1>for nigina</h1>
-<canvas id="view" aria-label="for nigina, written in glowing letters; then a bouquet of tulips drawn with text characters that sways when you sweep across it."></canvas>
+<canvas id="view" aria-label="for nigina, written in glowing letters; then a bouquet of flowers drawn with text characters that sways when you sweep across it."></canvas>
 <button id="open" type="button">click to open</button>
+<p id="welcome">welcome back.</p>
 <button id="again" type="button"></button>
-<p id="note">These tulips need WebGL 2 and WebAssembly, which this browser does not offer.</p>
+<p id="note">These flowers need WebGL 2 and WebAssembly, which this browser does not offer.</p>
 <script type="module" src="main.js"></script>
 </body>
 </html>

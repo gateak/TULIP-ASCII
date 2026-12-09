@@ -571,15 +571,16 @@ const CORAL: usize = 7;
 const MAGENTA: usize = 8;
 const LILAC: usize = 9;
 const PEACH: usize = 10;
-const CRIMSON: usize = 11; // a deep red, for roses
-const NAVY: usize = 12; // roses in navy, and in maroon
-const NAVY2: usize = 13;
-const MAROON: usize = 14;
-const MAROON2: usize = 15;
+const NAVY: usize = 11; // the colourways of the roses (navy, maroon) and peonies (coral); tulips use 0..TULIP_PALS
+const NAVY2: usize = 12;
+const MAROON: usize = 13;
+const MAROON2: usize = 14;
+const PEONY1: usize = 15;
+const PEONY2: usize = 16;
 const TULIP_PALS: usize = 11; // the tulip palettes; the daily colour shift cycles through these only
 
 #[rustfmt::skip]
-static PALS: [Pal; 16] = [
+static PALS: [Pal; 17] = [
     Pal { base: [0.50, 0.10, 0.04], mid: [0.90, 0.06, 0.09], tip: [1.00, 0.24, 0.20], sheen: [1.00, 0.62, 0.55], eye: [0.10, 0.05, 0.14], halo: Some([1.00, 0.82, 0.18]), edge: None, flame: None, anther: INK },
     Pal { base: [1.00, 0.90, 0.84], mid: [0.98, 0.40, 0.62], tip: [1.00, 0.72, 0.84], sheen: [1.00, 0.88, 0.94], eye: [0.98, 0.90, 0.55], halo: None, edge: None, flame: None, anther: GOLD },
     Pal { base: [0.74, 0.86, 0.52], mid: [0.96, 0.96, 0.90], tip: [1.00, 1.00, 0.98], sheen: [1.00, 1.00, 1.00], eye: [0.90, 0.84, 0.30], halo: None, edge: None, flame: None, anther: GOLD },
@@ -591,11 +592,12 @@ static PALS: [Pal; 16] = [
     Pal { base: [0.52, 0.04, 0.28], mid: [0.94, 0.12, 0.56], tip: [1.00, 0.46, 0.78], sheen: [1.00, 0.78, 0.92], eye: [0.96, 0.90, 0.60], halo: None, edge: None, flame: None, anther: GOLD },
     Pal { base: [0.88, 0.82, 0.94], mid: [0.76, 0.60, 0.94], tip: [0.92, 0.82, 1.00], sheen: [1.00, 0.96, 1.00], eye: [0.96, 0.92, 0.70], halo: None, edge: None, flame: None, anther: GOLD },
     Pal { base: [0.98, 0.72, 0.46], mid: [1.00, 0.58, 0.38], tip: [1.00, 0.76, 0.58], sheen: [1.00, 0.92, 0.82], eye: [0.98, 0.86, 0.36], halo: None, edge: None, flame: None, anther: GOLD },
-    Pal { base: [0.30, 0.01, 0.04], mid: [0.62, 0.03, 0.09], tip: [0.84, 0.10, 0.16], sheen: [1.00, 0.50, 0.50], eye: [0.10, 0.02, 0.04], halo: None, edge: None, flame: None, anther: INK },
     Pal { base: [0.03, 0.05, 0.26], mid: [0.07, 0.14, 0.52], tip: [0.26, 0.42, 0.88], sheen: [0.70, 0.80, 1.00], eye: [0.02, 0.03, 0.12], halo: None, edge: None, flame: None, anther: INK },
     Pal { base: [0.05, 0.03, 0.22], mid: [0.12, 0.10, 0.44], tip: [0.34, 0.34, 0.80], sheen: [0.78, 0.76, 1.00], eye: [0.03, 0.02, 0.10], halo: None, edge: None, flame: None, anther: INK },
     Pal { base: [0.17, 0.00, 0.04], mid: [0.38, 0.02, 0.09], tip: [0.58, 0.07, 0.16], sheen: [0.96, 0.42, 0.48], eye: [0.08, 0.01, 0.03], halo: None, edge: None, flame: None, anther: INK },
     Pal { base: [0.22, 0.01, 0.07], mid: [0.46, 0.04, 0.14], tip: [0.66, 0.12, 0.24], sheen: [0.98, 0.50, 0.58], eye: [0.09, 0.01, 0.04], halo: None, edge: None, flame: None, anther: INK },
+    Pal { base: [0.42, 0.06, 0.16], mid: [0.86, 0.28, 0.44], tip: [1.00, 0.58, 0.68], sheen: [1.00, 0.86, 0.88], eye: [0.14, 0.02, 0.05], halo: None, edge: None, flame: None, anther: INK },
+    Pal { base: [0.48, 0.10, 0.12], mid: [0.94, 0.42, 0.42], tip: [1.00, 0.72, 0.64], sheen: [1.00, 0.90, 0.84], eye: [0.14, 0.03, 0.04], halo: None, edge: None, flame: None, anther: INK },
 ];
 
 // ---------------------------------------------------------------- the tulip, in 3D
@@ -613,8 +615,8 @@ const AVP: [f32; NP] = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0];
 
 /// A kind of tulip: how many rings of petals it has and how a petal is cut.
 struct Form {
-    rings: usize,   // rings of petals: 2 for a single tulip, 3 for a double, 4 for a rose
-    per: usize,     // petals in a ring: 3 for a tulip, 5 for a rose
+    rings: usize,   // rings of petals: 2 for a single tulip, 3 for a double, a rose or a peony
+    per: usize,     // petals in a ring: 3 for a tulip, 5 for a rose or a peony
     width: f32,     // half width of a petal, as a fraction of its length
     point: f32,     // how pointed the tip is (low = round)
     flare: f32,     // how far the tips curl outward once the flower opens (radians)
@@ -632,18 +634,32 @@ const FRINGED: usize = 2; // a cup with finely cut edges
 const DOUBLE: usize = 3; // three rings of petals, full like a peony
 
 const ROSE: usize = 4; // many rounded petals in staggered rings, the inner ones furled in
+const PEONY: usize = 5; // broad round petals in full rings, wide open
 
 #[rustfmt::skip]
-static FORMS: [Form; 5] = [
+static FORMS: [Form; 6] = [
     Form { rings: 2, per: 3, width: 0.36, point: 0.65, flare: 0.00, fringe: false, lean_in: 0.07, stamens: true, eye: true, taper: 0.06, edge: 0.0 },
     Form { rings: 2, per: 3, width: 0.32, point: 1.05, flare: 0.60, fringe: false, lean_in: 0.07, stamens: true, eye: true, taper: 0.06, edge: 0.0 },
     Form { rings: 2, per: 3, width: 0.36, point: 0.60, flare: 0.00, fringe: true, lean_in: 0.07, stamens: true, eye: true, taper: 0.06, edge: 0.0 },
     Form { rings: 3, per: 3, width: 0.38, point: 0.60, flare: 0.12, fringe: false, lean_in: 0.07, stamens: true, eye: true, taper: 0.06, edge: 0.0 },
     Form { rings: 3, per: 5, width: 0.50, point: 0.40, flare: 0.28, fringe: false, lean_in: 0.17, stamens: false, eye: false, taper: -0.10, edge: 0.5 },
+    Form { rings: 3, per: 5, width: 0.46, point: 0.28, flare: 0.16, fringe: false, lean_in: 0.10, stamens: false, eye: false, taper: 0.04, edge: 0.45 },
 ];
 
-/// Rose colourways, two shades each so neighbouring roses stay apart: red, navy, maroon.
-const ROSE_SETS: [[usize; 2]; 3] = [[RED, CRIMSON], [NAVY, NAVY2], [MAROON, MAROON2]];
+/// The round-headed flowers that can replace the tulips (`set_flower` kinds 1..): head shape, size next
+/// to a tulip, how far open, and two shades so neighbours stay apart.
+struct Kind {
+    form: usize,
+    size: f32,
+    open: f32,
+    pals: [usize; 2],
+}
+
+static KINDS: [Kind; 3] = [
+    Kind { form: ROSE, size: 0.88, open: 0.66, pals: [NAVY, NAVY2] },
+    Kind { form: ROSE, size: 0.88, open: 0.66, pals: [MAROON, MAROON2] },
+    Kind { form: PEONY, size: 0.70, open: 0.90, pals: [PEONY1, PEONY2] }, // wide heads: smaller, or they blur into one mass
+];
 
 /// Side profile of one ring of petals: height along the axis, radius, slope, and how far each
 /// petal wraps around the cup at every point along its length.
@@ -1016,7 +1032,7 @@ struct Scene {
     gust_v: f32,
     lag: [f32; 3], // the same lean arriving later and later up the stems
     t_last: f64,
-    flower: u32,     // 0 = tulips, 1..3 = red, navy, maroon roses
+    flower: u32,     // 0 = tulips, 1 = navy roses, 2 = maroon roses, 3 = coral peonies
 }
 
 const LIGHT: V3 = [-0.5, -0.6, 0.62]; // from the upper left, in front
@@ -1097,7 +1113,8 @@ impl Scene {
         // the blooms span roughly y 10..150 and x -75..75 in design units; the light sits in their middle
         self.focus = [(oy + 82.0 * s) / rows, 78.0 * squeeze * s / (cols * 0.5), 100.0 * s / rows];
         let keep = self.flowers.len() == self.specs.len();
-        let rose = self.flower >= 1;
+        let kind = self.flower.checked_sub(1).map(|k| &KINDS[k as usize]); // None: tulips
+        let rose = kind.is_some();
         let mut flowers = Vec::with_capacity(self.specs.len());
         let mut leaves = Vec::new();
         for (i, sp) in self.specs.iter().enumerate() {
@@ -1184,16 +1201,16 @@ impl Scene {
                 (f.pal, f.sway, f.sway_v)
             } else {
                 let p = (sp.pal + self.seed as usize) % TULIP_PALS;
-                (if rose { ROSE_SETS[self.flower as usize - 1][p % 2] } else { p }, 0.0, 0.0)
+                (kind.map_or(p, |k| k.pals[p % 2]), 0.0, 0.0)
             };
             flowers.push(Flower {
                 pos,
-                len: sp.len * s * if rose { 0.88 } else { 1.0 }, // a rose head is rounder, so a little smaller
+                len: sp.len * s * kind.map_or(1.0, |k| k.size),
                 lean: (if rose { 0.40 + 0.16 * rnd(i as u32 * 11 + 3) } else { sp.lean }).max(-0.95).min(0.95), // each rose faces a different way: some toward us, some more side-on
                 tilt: if rose { (rnd(i as u32 * 13 + 7) - 0.5) * 0.6 } else { 0.0 },
                 bright: sp.bright,
-                open: if rose { 0.66 } else { sp.open },
-                form: if rose { ROSE } else { sp.form % FORMS.len() },
+                open: kind.map_or(sp.open, |k| k.open),
+                form: kind.map_or(sp.form % FORMS.len(), |k| k.form),
                 base,
                 foot,
                 bulge,
@@ -1450,7 +1467,7 @@ pub extern "C" fn glow_geom(k: u32) -> f32 {
     scene().focus[(k as usize).min(2)]
 }
 
-/// Choose the flower: 0 = tulips (the default), 1 = red roses, 2 = navy roses, 3 = maroon roses.
+/// Choose the flower: 0 = tulips, 1 = navy roses, 2 = maroon roses, 3 = coral peonies.
 /// Takes effect at once.
 #[no_mangle]
 pub extern "C" fn set_flower(kind: u32) {

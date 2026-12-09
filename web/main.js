@@ -9,6 +9,7 @@
 const canvas = document.getElementById("view");
 const hint = document.getElementById("open");
 const again = document.getElementById("again");
+const welcome = document.getElementById("welcome");
 const query = new URLSearchParams(location.search);
 // For checking and screenshots: ?t=9 skips the greeting and starts 9 s into the bouquet,
 // ?hi=2 starts 2 s into the greeting, and adding &freeze holds that moment.
@@ -20,10 +21,10 @@ const FROZEN = query.has("freeze");
 const today = new Date();
 const DAY = Math.floor(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) / 86400000);
 const SEED = query.has("seed") ? (parseInt(query.get("seed"), 10) || 0) : DAY;
-// ?flower=rose (red), navy or maroon swaps the tulips for roses. Without it the page remembers what she
-// last chose, and on a return visit offers "something new" (the order below is the order it cycles in).
-const KINDS = { rose: 1, red: 1, navy: 2, blue: 2, maroon: 3 };
-const NEXT = [2, 3, 1, 0];                         // tulips -> navy -> maroon -> red -> tulips
+// Which flower she gets is random on every visit: tulips, navy roses, maroon roses or coral peonies.
+// ?flower=tulips|navy|maroon|peony picks one for checking. "Something new" jumps to a different one.
+const KINDS = { tulips: 0, navy: 1, maroon: 2, peony: 3 };
+const KIND_COUNT = Object.keys(KINDS).length;
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch {} },
@@ -32,7 +33,7 @@ const PINNED = query.has("flower") || query.has("t") || query.has("freeze");   /
 const visits = parseInt(store.get("nt-visits"), 10) || 0;
 if (!PINNED) store.set("nt-visits", String(visits + 1));
 const RETURNING = query.has("again") || (!PINNED && visits > 0);
-let flower = KINDS[query.get("flower")] ?? (PINNED ? 0 : Math.min(3, parseInt(store.get("nt-flower"), 10) || 0));
+let flower = KINDS[query.get("flower")] ?? (PINNED ? 0 : Math.floor(Math.random() * KIND_COUNT));
 let flowerSet = false;
 const FONT = 'Menlo, Consolas, "DejaVu Sans Mono", "Roboto Mono", "Courier New", monospace';
 const GLOW = 0.6;
@@ -261,7 +262,7 @@ const clock = (now) => (FROZEN ? START : START + (now - t0) / 1000);
 const pointer = { col: 0, row: 0, on: 0 };
 let live = true, last = 0, cost = 4, slow = false;   // cost: milliseconds a frame takes to compute, smoothed
 let opened = false, openAt = 0;
-let switching = false, askAt = 8;   // askAt: seconds after opening before the offer appears
+let switching = false, askAt = 3;   // askAt: seconds after opening before the "something new" line appears
 const ease = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
 
 // Swap the greeting for the bouquet. `at` is the engine time the bouquet starts growing from.
@@ -271,6 +272,7 @@ function open(at) {
   openAt = at;
   wasm.open(at);
   hint.classList.add("gone");
+  welcome.classList.add("gone");
   hint.blur();
 }
 
@@ -279,7 +281,7 @@ function step(now) {                                 // compute and draw one fra
   if (SKIP) open(0);
   const t = clock(now);
   const at = wasm.frame(t, pointer.col, pointer.row, pointer.on);
-  if (RETURNING && opened && !again.classList.contains("show") && !switching && t - openAt > askAt) {
+  if (opened && !again.classList.contains("show") && !switching && t - openAt > askAt) {
     again.classList.add("show");
   }
   // the warm light behind the bouquet rises slowly once it is opened, then breathes with the tulips (about 10 s)
@@ -321,21 +323,24 @@ hint.addEventListener("click", () => open(clock(performance.now())));   // also 
 if (matchMedia("(pointer: coarse)").matches) hint.textContent = "tap to open";
 if (SKIP) hint.classList.add("gone");
 
-// "I see you're back": after a while on a return visit, offer the next flower. The picture fades out,
-// swaps, and fades back in; the choice is remembered for next time.
-again.textContent = matchMedia("(pointer: coarse)").matches ? "you came back. tap for something new" : "you came back. click for something new";
+// "Welcome back.": on a return visit it appears under the greeting, above the hint.
+if (RETURNING && !SKIP) welcome.classList.add("show");
+
+// The "something new" line: always there once the bouquet has grown, on every visit. A click fades the
+// picture out, swaps the flower (maroon, tulips, violet), fades back in, and nothing is remembered: each visit starts on a random one.
+const coarse = matchMedia("(pointer: coarse)").matches;
+const ASK = coarse ? "tap for something new" : "click for something new";
+again.textContent = ASK;
 again.addEventListener("click", () => {
   if (switching) return;
   switching = true;
   again.classList.remove("show");
   canvas.style.opacity = "0";
   setTimeout(() => {
-    flower = NEXT[flower];
+    flower = (flower + 1 + Math.floor(Math.random() * (KIND_COUNT - 1))) % KIND_COUNT;   // any other one
     wasm.set_flower(flower);
-    if (!PINNED) store.set("nt-flower", String(flower));
     canvas.style.opacity = "1";
-    again.textContent = "and once more?";
-    askAt = (clock(performance.now()) - openAt) + 14;   // offer another a while later
+    askAt = (clock(performance.now()) - openAt) + 2.5;   // the line comes back shortly
     switching = false;
   }, 700);
 });

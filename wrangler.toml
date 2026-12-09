@@ -1,7 +1,7 @@
 # Cloudflare Worker for https://nigina.org: the page, its script and the wasm in ./web, plus
 # worker.js, which only sends http visitors to https.
-# Build first (./build.sh), then: CLOUDFLARE_ACCOUNT_ID=<personal account id> npx wrangler deploy
-# (the account id is kept out of the repo; the login can reach several accounts)
+# Pushing to main deploys it (.github/workflows/deploy.yml builds the wasm first). By hand: ./build.sh, then
+# CLOUDFLARE_ACCOUNT_ID=<personal account id> npx wrangler deploy (the id is kept out of the repo).
 name = "nigina-tulips"
 compatibility_date = "2026-11-01"
 main = "worker.js"
