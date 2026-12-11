@@ -32,14 +32,15 @@
   @keyframes arrive { to { opacity: .8; } }
   @keyframes pulse { 50% { opacity: .35; } }
   @media (prefers-reduced-motion: reduce) { #open { animation: arrive 1.2s 3.0s forwards; } }
-  #again { position: fixed; right: max(3%, env(safe-area-inset-right)); top: max(3%, env(safe-area-inset-top)); padding: .8em 1.3em; border: 0; border-radius: 2em;
-    background: rgba(0, 0, 0, .55); box-shadow: 0 0 24px 14px rgba(0, 0, 0, .55);
-    color: #f6eedc; font: 13px/1 Menlo, Consolas, "DejaVu Sans Mono", "Roboto Mono", "Courier New", monospace;
-    letter-spacing: .18em; text-indent: .18em; white-space: nowrap; text-shadow: 0 0 10px rgba(255, 240, 210, .45); cursor: pointer;
-    opacity: 0; pointer-events: none; transition: opacity 1.6s; -webkit-tap-highlight-color: transparent; }
-  #again.show { opacity: 1; pointer-events: auto; animation: nudge 2.6s ease-in-out infinite; }
-  @keyframes nudge { 50% { opacity: .62; } }
-  @media (prefers-reduced-motion: reduce) { #again.show { animation: none; } }
+  /* a real button: solid, outlined, big enough for a thumb, centred at the bottom clear of the home bar */
+  #again { position: fixed; left: 50%; bottom: calc(max(env(safe-area-inset-bottom), 0px) + 22px); transform: translateX(-50%);
+    min-height: 46px; padding: 0 1.6em; border: 1px solid rgba(246, 238, 220, .75); border-radius: 23px;
+    background: #14100c; color: #f6eedc; box-shadow: 0 6px 22px rgba(0, 0, 0, .6);
+    font: 14px/1 Menlo, Consolas, "DejaVu Sans Mono", "Roboto Mono", "Courier New", monospace;
+    letter-spacing: .12em; white-space: nowrap; cursor: pointer; touch-action: manipulation;
+    opacity: 0; pointer-events: none; transition: opacity 1.2s; -webkit-tap-highlight-color: transparent; }
+  #again.show { opacity: 1; pointer-events: auto; }
+  #again:active { background: #2a2118; }
   #again:focus-visible { outline: 1px dashed #efe6d2; outline-offset: -6px; }
   canvas { transition: opacity .7s; }
   #note { position: fixed; inset: 0; display: none; place-items: center; padding: 2rem; text-align: center;

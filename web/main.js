@@ -21,9 +21,9 @@ const FROZEN = query.has("freeze");
 const today = new Date();
 const DAY = Math.floor(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) / 86400000);
 const SEED = query.has("seed") ? (parseInt(query.get("seed"), 10) || 0) : DAY;
-// Which flower she gets is random on every visit: tulips, navy roses, maroon roses or coral peonies.
-// ?flower=tulips|navy|maroon|peony picks one for checking. "Something new" jumps to a different one.
-const KINDS = { tulips: 0, navy: 1, maroon: 2, peony: 3 };
+// Which flower she gets is random on every visit: tulips, maroon roses or coral peonies.
+// ?flower=tulips|maroon|peony picks one for checking. "Something new" jumps to a different one.
+const KINDS = { tulips: 0, maroon: 1, peony: 2 };
 const KIND_COUNT = Object.keys(KINDS).length;
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
@@ -199,7 +199,8 @@ function resize() {
   const scale = W / cssW;                           // device pixels per CSS pixel
   // Row height in CSS pixels: big enough that the bouquet fills the view, never so small the glyphs turn to dust.
   const fit = Math.min(cssH / 160, cssW / 150);
-  const row = Math.min(8, Math.max(scale >= 2 ? 3.6 : 5, fit));
+  const small = cssW < 600;                         // a phone: fewer, bigger characters read better and cost less
+  const row = Math.min(8, Math.max(small ? 4.6 : scale >= 2 ? 3.6 : 5, fit));
   cw = Math.max(2, Math.round(row * scale / 2));
   while (Math.ceil(W / cw) * Math.ceil(H / (cw * 2)) > 150000) cw++;   // keep huge screens affordable
   ch = cw * 2;
@@ -327,7 +328,7 @@ if (SKIP) hint.classList.add("gone");
 if (RETURNING && !SKIP) welcome.classList.add("show");
 
 // The "something new" line: always there once the bouquet has grown, on every visit. A click fades the
-// picture out, swaps the flower (maroon, tulips, violet), fades back in, and nothing is remembered: each visit starts on a random one.
+// picture out, swaps the flower (tulips, maroon, peonies), fades back in, and nothing is remembered: each visit starts on a random one.
 const coarse = matchMedia("(pointer: coarse)").matches;
 const ASK = coarse ? "tap for something new" : "click for something new";
 again.textContent = ASK;

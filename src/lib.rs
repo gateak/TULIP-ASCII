@@ -571,16 +571,14 @@ const CORAL: usize = 7;
 const MAGENTA: usize = 8;
 const LILAC: usize = 9;
 const PEACH: usize = 10;
-const NAVY: usize = 11; // the colourways of the roses (navy, maroon) and peonies (coral); tulips use 0..TULIP_PALS
-const NAVY2: usize = 12;
-const MAROON: usize = 13;
-const MAROON2: usize = 14;
-const PEONY1: usize = 15;
-const PEONY2: usize = 16;
+const MAROON: usize = 11; // the colourways of the roses (maroon) and peonies (coral); tulips use 0..TULIP_PALS
+const MAROON2: usize = 12;
+const PEONY1: usize = 13;
+const PEONY2: usize = 14;
 const TULIP_PALS: usize = 11; // the tulip palettes; the daily colour shift cycles through these only
 
 #[rustfmt::skip]
-static PALS: [Pal; 17] = [
+static PALS: [Pal; 15] = [
     Pal { base: [0.50, 0.10, 0.04], mid: [0.90, 0.06, 0.09], tip: [1.00, 0.24, 0.20], sheen: [1.00, 0.62, 0.55], eye: [0.10, 0.05, 0.14], halo: Some([1.00, 0.82, 0.18]), edge: None, flame: None, anther: INK },
     Pal { base: [1.00, 0.90, 0.84], mid: [0.98, 0.40, 0.62], tip: [1.00, 0.72, 0.84], sheen: [1.00, 0.88, 0.94], eye: [0.98, 0.90, 0.55], halo: None, edge: None, flame: None, anther: GOLD },
     Pal { base: [0.74, 0.86, 0.52], mid: [0.96, 0.96, 0.90], tip: [1.00, 1.00, 0.98], sheen: [1.00, 1.00, 1.00], eye: [0.90, 0.84, 0.30], halo: None, edge: None, flame: None, anther: GOLD },
@@ -592,8 +590,6 @@ static PALS: [Pal; 17] = [
     Pal { base: [0.52, 0.04, 0.28], mid: [0.94, 0.12, 0.56], tip: [1.00, 0.46, 0.78], sheen: [1.00, 0.78, 0.92], eye: [0.96, 0.90, 0.60], halo: None, edge: None, flame: None, anther: GOLD },
     Pal { base: [0.88, 0.82, 0.94], mid: [0.76, 0.60, 0.94], tip: [0.92, 0.82, 1.00], sheen: [1.00, 0.96, 1.00], eye: [0.96, 0.92, 0.70], halo: None, edge: None, flame: None, anther: GOLD },
     Pal { base: [0.98, 0.72, 0.46], mid: [1.00, 0.58, 0.38], tip: [1.00, 0.76, 0.58], sheen: [1.00, 0.92, 0.82], eye: [0.98, 0.86, 0.36], halo: None, edge: None, flame: None, anther: GOLD },
-    Pal { base: [0.03, 0.05, 0.26], mid: [0.07, 0.14, 0.52], tip: [0.26, 0.42, 0.88], sheen: [0.70, 0.80, 1.00], eye: [0.02, 0.03, 0.12], halo: None, edge: None, flame: None, anther: INK },
-    Pal { base: [0.05, 0.03, 0.22], mid: [0.12, 0.10, 0.44], tip: [0.34, 0.34, 0.80], sheen: [0.78, 0.76, 1.00], eye: [0.03, 0.02, 0.10], halo: None, edge: None, flame: None, anther: INK },
     Pal { base: [0.17, 0.00, 0.04], mid: [0.38, 0.02, 0.09], tip: [0.58, 0.07, 0.16], sheen: [0.96, 0.42, 0.48], eye: [0.08, 0.01, 0.03], halo: None, edge: None, flame: None, anther: INK },
     Pal { base: [0.22, 0.01, 0.07], mid: [0.46, 0.04, 0.14], tip: [0.66, 0.12, 0.24], sheen: [0.98, 0.50, 0.58], eye: [0.09, 0.01, 0.04], halo: None, edge: None, flame: None, anther: INK },
     Pal { base: [0.42, 0.06, 0.16], mid: [0.86, 0.28, 0.44], tip: [1.00, 0.58, 0.68], sheen: [1.00, 0.86, 0.88], eye: [0.14, 0.02, 0.05], halo: None, edge: None, flame: None, anther: INK },
@@ -655,8 +651,7 @@ struct Kind {
     pals: [usize; 2],
 }
 
-static KINDS: [Kind; 3] = [
-    Kind { form: ROSE, size: 0.88, open: 0.66, pals: [NAVY, NAVY2] },
+static KINDS: [Kind; 2] = [
     Kind { form: ROSE, size: 0.88, open: 0.66, pals: [MAROON, MAROON2] },
     Kind { form: PEONY, size: 0.70, open: 0.90, pals: [PEONY1, PEONY2] }, // wide heads: smaller, or they blur into one mass
 ];
@@ -1032,7 +1027,7 @@ struct Scene {
     gust_v: f32,
     lag: [f32; 3], // the same lean arriving later and later up the stems
     t_last: f64,
-    flower: u32,     // 0 = tulips, 1 = navy roses, 2 = maroon roses, 3 = coral peonies
+    flower: u32,     // 0 = tulips, 1 = maroon roses, 2 = coral peonies
 }
 
 const LIGHT: V3 = [-0.5, -0.6, 0.62]; // from the upper left, in front
@@ -1105,7 +1100,7 @@ impl Scene {
         } else {
             // narrow: gather the flowers closer together and show the whole bouquet, bow and all
             let q = (aspect * FULL_H / DESIGN_W).max(0.72).min(1.0);
-            ((rows / (FULL_H + 10.0)).min(cols * 0.5 / (DESIGN_W * q)), q)
+            ((rows / (FULL_H + 10.0)).min(cols * 0.5 / (DESIGN_W * q) * 0.9), q) // a little margin: wide heads must not touch the edges
         };
         let oy = ((rows - FULL_H * s) * 0.5).max(0.0);
         self.scale = s;
@@ -1467,12 +1462,12 @@ pub extern "C" fn glow_geom(k: u32) -> f32 {
     scene().focus[(k as usize).min(2)]
 }
 
-/// Choose the flower: 0 = tulips, 1 = navy roses, 2 = maroon roses, 3 = coral peonies.
+/// Choose the flower: 0 = tulips, 1 = maroon roses, 2 = coral peonies.
 /// Takes effect at once.
 #[no_mangle]
 pub extern "C" fn set_flower(kind: u32) {
     let sc = scene();
-    sc.flower = kind.min(3);
+    sc.flower = kind.min(2);
     if sc.grid.cols > 0 {
         sc.flowers.clear(); // drop live state so the new kind and colours take effect
         sc.layout();

@@ -13,7 +13,7 @@ description: Build Nigina's tulips and roses (Rust to wasm), check them in a bro
 
 The page opens on a greeting ("for nigina"); a click, tap or key press swaps it for the bouquet.
 
-Flowers: tulips, navy roses, maroon roses and coral peonies (kinds 0..3, `set_flower`). Each visit picks one at random; nothing is remembered. No red or violet. Colours shift daily from the date (`?seed=0` is the original palette). A return visit (localStorage `nt-visits`, or `?again`) shows "welcome back." under the greeting. On every visit a pulsing "click for something new" button sits in the top-right corner from about 3 s after opening; each click jumps to a different random flower.
+Flowers: tulips, maroon roses and coral peonies (kinds 0..2, `set_flower`). Each visit picks one at random; nothing is remembered. No red, violet or blue roses. Colours shift daily from the date (`?seed=0` is the original palette). A return visit (localStorage `nt-visits`, or `?again`) shows "welcome back." under the greeting. On every visit a solid outlined "tap/click for something new" button sits at the bottom centre from about 3 s after opening; each click jumps to a different random flower.
 
 ## 1. Build
 
@@ -36,8 +36,8 @@ Open these at 1600x900 and at 390x844 (`freeze` holds the moment):
 - `http://127.0.0.1:8765/web/index.html?hi=4&freeze`: the greeting, 4 s in.
 - `http://127.0.0.1:8765/web/index.html?t=9&freeze`: the bouquet, 9 s after opening (skips the greeting).
 - `http://127.0.0.1:8765/web/index.html`: the real thing. Wait for the hint, click, watch it grow.
-- `?flower=navy|maroon|peony|tulips` (add `&t=9&freeze`): with no parameter the kind is random (pinned runs use tulips). All are 17 flowers. Peony heads are wide, so they are drawn smaller (0.70) to stay separate; wider than that they blur into one mass. Check speed for each kind with `wasm.set_flower(k)` before timing `frame`. Each should read as an open rose, none half-bloomed.
-- `?again`: "welcome back." shows on the greeting. After opening, the "something new" line appears (about 3 s) and a click fades to the next flower; it returns a few seconds later in the top-right corner.
+- `?flower=maroon|peony|tulips` (add `&t=9&freeze`): with no parameter the kind is random (pinned runs use tulips). All are 17 flowers. Peony heads are wide, so they are drawn smaller (0.70) to stay separate; wider than that they blur into one mass. Check speed for each kind with `wasm.set_flower(k)` before timing `frame`. Each should read as an open rose, none half-bloomed.
+- `?again`: "welcome back." shows on the greeting. After opening, the "something new" line appears (about 3 s) and a click fades to the next flower; it returns a few seconds later at the bottom centre.
 
 The Python server and the browser cache `tulips.wasm` and `main.js`. If a change does not show, add `?v=N` or hard-reload before debugging.
 
