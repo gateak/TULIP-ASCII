@@ -1400,6 +1400,8 @@ impl Scene {
 }
 
 // ---------------------------------------------------------------- exports (called from the page)
+// C names only in the wasm build: natively a `no_mangle` `open` would replace libc's `open` (the terminal
+// front end in term/ calls these as plain Rust functions).
 struct Shared(UnsafeCell<Option<Scene>>);
 // SAFETY: WebAssembly here is single threaded; the page calls in from one thread only.
 unsafe impl Sync for Shared {}
@@ -1413,7 +1415,7 @@ fn scene() -> &'static mut Scene {
 
 /// Set the size of the character grid (and the seed that picks the colours). Call again on resize:
 /// the flowers keep their colours and their sway.
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn init(cols: u32, rows: u32, seed: u32) {
     let sc = scene();
     if sc.grid.cols == 0 {
@@ -1423,7 +1425,7 @@ pub extern "C" fn init(cols: u32, rows: u32, seed: u32) {
 }
 
 /// Click the greeting away: from time `t` (seconds) the bouquet grows. Later calls change nothing.
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn open(t: f64) {
     let sc = scene();
     if sc.grid.cols > 0 && sc.opened.is_none() {
@@ -1434,7 +1436,7 @@ pub extern "C" fn open(t: f64) {
 /// Paint the frame for time `t` in seconds. The pointer is in cell coordinates; `on` is 1 while a
 /// mouse hovers over the page or a finger touches it. Returns the cells: cols x rows x RGBA8
 /// (colour, glyph index).
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn frame(t: f64, px: f32, py: f32, on: f32) -> *const u8 {
     let sc = scene();
     if sc.grid.cols == 0 {
@@ -1445,26 +1447,26 @@ pub extern "C" fn frame(t: f64, px: f32, py: f32, on: f32) -> *const u8 {
 }
 
 /// The glyphs, in index order (ASCII bytes), for the page to rasterise into an atlas.
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn glyphs() -> *const u8 {
     scene().glyphs.as_ptr()
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn glyph_count() -> u32 {
     scene().glyphs.len() as u32
 }
 
 /// Where the warm light behind the bouquet sits, as fractions of the screen: 0 = its height from
 /// the top, 1 = its half width, 2 = its half height. It is centred across the screen.
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn glow_geom(k: u32) -> f32 {
     scene().focus[(k as usize).min(2)]
 }
 
 /// Choose the flower: 0 = tulips, 1 = maroon roses, 2 = coral peonies.
 /// Takes effect at once.
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn set_flower(kind: u32) {
     let sc = scene();
     sc.flower = kind.min(2);
@@ -1476,7 +1478,7 @@ pub extern "C" fn set_flower(kind: u32) {
 
 /// Move or restyle one flower (design units; `len` <= 0 hides it). For experiments from the console.
 #[allow(clippy::too_many_arguments)]
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pose(i: u32, x: f32, y: f32, len: f32, lean: f32, open: f32, pal: u32, form: u32) {
     let sc = scene();
     let i = i as usize;

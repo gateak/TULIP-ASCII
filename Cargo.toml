@@ -8,6 +8,10 @@ publish = false
 [lib]
 crate-type = ["cdylib"]
 
+# The terminal front end. A plain `cargo build` here still builds only the engine.
+[workspace]
+members = ["term"]
+
 [profile.release]
 opt-level = 3
 lto = true
