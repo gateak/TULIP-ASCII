@@ -1,4 +1,4 @@
-// The site is static (./web). This Worker does three things:
+// The site is static (./web). This Worker does four things:
 //  1. sends a visitor who arrives over plain http to https;
 //  2. keeps one short note, the one the phone widget shows: GET /api/now reads it, POST /api/now
 //     (with the WRITE_TOKEN secret) changes it. /write is the little page the sender uses to do that;
@@ -11,14 +11,14 @@
 const MAX_LINE = 240;
 const FLOWERS = ["tulips", "roses", "peony"];
 const MAX_LETTER = 1500;
-const UNLOCK = "2027-02-14T00:00:00.000Z";   // the day the last orchid flower opens, unless the sender says otherwise
+const UNLOCK = "2027-02-14T05:00:00.000Z";   // midnight at the start of 14 February in New York, unless the sender says otherwise
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.protocol === "http:" && url.hostname !== "localhost" && url.hostname !== "127.0.0.1") {
       url.protocol = "https:";
-      return Response.redirect(url.href, 301);
+      return Response.redirect(url.href, 308);       // 308 keeps a POST a POST
     }
     if (url.pathname === "/api/now") return note(request, env);
     if (url.pathname === "/api/letter") return letter(request, env);
@@ -30,11 +30,11 @@ const store = (env) => env.NOTES.get(env.NOTES.idFromName("now"));
 
 async function letter(request, env) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...CORS, "access-control-allow-headers": "authorization, content-type" } });
-  const held = await (await store(env).fetch("https://notes/letter")).json();
   const sent = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
   const sender = !!env.WRITE_TOKEN && same(sent, env.WRITE_TOKEN);
   if (request.method === "GET") {
-    if (sender) return json(held);                                  // the sender sees it whatever the date
+    const held = await (await store(env).fetch("https://notes/letter")).json();
+    if (sender) return json({ ...held, sender: true });             // the sender sees it whatever the date
     const ready = held.text && Date.now() >= Date.parse(held.unlock);
     return json({ text: ready ? held.text : "", unlock: held.unlock });
   }
@@ -46,6 +46,7 @@ async function letter(request, env) {
     } catch {
       return json({ error: "send json" }, 400);
     }
+    if (!body || typeof body !== "object") return json({ error: "send json" }, 400);
     const text = typeof body.text === "string" ? body.text.trim().slice(0, MAX_LETTER) : "";
     const when = Date.parse(body.unlock);
     const unlock = Number.isNaN(when) ? UNLOCK : new Date(when).toISOString();
@@ -55,9 +56,8 @@ async function letter(request, env) {
 }
 
 async function note(request, env) {
-  const store = env.NOTES.get(env.NOTES.idFromName("now"));
   if (request.method === "GET") {
-    return json(await (await store.fetch("https://notes/get")).json());
+    return json(await (await store(env).fetch("https://notes/get")).json());
   }
   if (request.method === "POST") {
     const sent = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
@@ -68,9 +68,10 @@ async function note(request, env) {
     } catch {
       return json({ error: "send json" }, 400);
     }
+    if (!body || typeof body !== "object") return json({ error: "send json" }, 400);
     const line = typeof body.line === "string" ? body.line.trim().slice(0, MAX_LINE) : "";
     const flower = FLOWERS.includes(body.flower) ? body.flower : null;
-    return json(await (await store.fetch("https://notes/set", { method: "POST", body: JSON.stringify({ line, flower }) })).json());
+    return json(await (await store(env).fetch("https://notes/set", { method: "POST", body: JSON.stringify({ line, flower }) })).json());
   }
   return json({ error: "method" }, 405);
 }

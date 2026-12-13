@@ -51,11 +51,14 @@
   $("send").onclick = async () => {
     localStorage.setItem("write-token", $("token").value);
     $("now").textContent = "sending...";
-    const r = await fetch("/api/now", {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: "Bearer " + $("token").value },
-      body: JSON.stringify({ line: $("line").value, flower: $("flower").value || null }),
-    });
+    let r;
+    try {
+      r = await fetch("/api/now", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: "Bearer " + $("token").value },
+        body: JSON.stringify({ line: $("line").value, flower: $("flower").value || null }),
+      });
+    } catch { $("now").textContent = "could not reach the server"; return; }
     if (r.ok) { $("now").textContent = "sent. her widget updates within about half an hour."; }
     else { $("now").textContent = r.status === 401 ? "that key is not right" : "something went wrong"; }
   };
@@ -63,22 +66,32 @@
 
   const auth = () => ({ authorization: "Bearer " + $("token").value });
   const local = (iso) => { const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+  // The letter can only be saved once it has been loaded with the right key: otherwise an empty box (what any
+  // visitor gets back) could be saved over the real letter.
   async function showLetter() {
+    $("sendletter").disabled = true;
     try {
       const l = await (await fetch("/api/letter", { cache: "no-store", headers: auth() })).json();
+      if (!l.sender) { $("letternow").textContent = "type the right key to load the letter"; return; }
       $("letter").value = l.text || "";
       $("unlock").value = l.unlock ? local(l.unlock) : "";
       $("letternow").textContent = l.updated ? `saved ${new Date(l.updated).toLocaleString()}` : "no letter yet";
+      $("sendletter").disabled = false;
     } catch { $("letternow").textContent = "could not reach the server"; }
   }
+  $("token").onchange = showLetter;
   $("sendletter").onclick = async () => {
+    if (!$("letter").value.trim() && !confirm("save an empty letter?")) return;
     localStorage.setItem("write-token", $("token").value);
     $("letternow").textContent = "saving...";
-    const r = await fetch("/api/letter", {
-      method: "POST",
-      headers: { "content-type": "application/json", ...auth() },
-      body: JSON.stringify({ text: $("letter").value, unlock: $("unlock").value ? new Date($("unlock").value).toISOString() : "" }),
-    });
+    let r;
+    try {
+      r = await fetch("/api/letter", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...auth() },
+        body: JSON.stringify({ text: $("letter").value, unlock: $("unlock").value ? new Date($("unlock").value).toISOString() : "" }),
+      });
+    } catch { $("letternow").textContent = "could not reach the server"; return; }
     if (r.ok) { $("letternow").textContent = "saved. the app will show it from that moment."; }
     else { $("letternow").textContent = r.status === 401 ? "that key is not right" : "something went wrong"; }
   };

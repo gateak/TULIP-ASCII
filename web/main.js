@@ -39,7 +39,7 @@ const RETURNING = query.has("again") || (!PINNED && visits > 0);
 const LOCAL = location.hostname === "localhost" || location.hostname === "127.0.0.1";
 const ORCHID = window.nginaApp === true || (LOCAL && query.get("flower") === "orchid");
 const PLANTED = new Date(2026, 11, 11).getTime();   // the first day: 11 December 2026, so day 65 is 14 February 2027
-const orchidDay = query.has("day") ? parseFloat(query.get("day")) || 0 : (Date.now() - PLANTED) / 86400000;
+let orchidDay = query.has("day") ? parseFloat(query.get("day")) || 0 : (Date.now() - PLANTED) / 86400000;
 // ?lapse (with the orchid): a time-lapse. The plant grows from day 0 to day 65 over ?lapse=SECONDS (default 66, a day a
 // second) once it is opened, and the day is written at the top. With ?day=N the lapse stands still at that day, for stills.
 const LAPSE = ORCHID && query.has("lapse");
@@ -110,7 +110,7 @@ uniform float uKey;                                 // 1: pictures for the widge
 uniform float uBolt;
 uniform float uHoliday;                             // 0 none, 1 christmas, 2 new year, 3 valentine
 uniform float uPlane, uPlaneDir, uPlaneY;           // a plane crossing: how far across (0..1, or -1 for none), which way, how high                                // where the lightning strikes (fraction of the width)
-uniform float uSkyOn, uTime, uStars, uCloud, uRain, uSnow, uFog, uFlash, uWind, uMoonP;
+uniform float uSkyOn, uTime, uStars, uCloud, uRain, uSnow, uFog, uFlash, uWind, uMoonP, uDim;
 uniform vec3 uTop, uHor, uSun, uMoon;               // sky colours; sun and moon: x, y (fractions of the screen), 1 if shown
 out vec4 o;
 const vec3 PAL[22] = vec3[22](
@@ -125,11 +125,6 @@ float bayer(ivec2 c) {
   return (float(m[y * 4 + x]) + 0.5) / 16.0 - 0.5;
 }
 float hash(vec2 v) { return fract(sin(dot(v, vec2(127.1, 311.7))) * 43758.5453); }
-float vnoise(vec2 v) {
-  vec2 i = floor(v), f = fract(v);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-}
 // The sky behind the plant: New York's weather and hour, in chunky pixels.
 vec3 skyAt(ivec2 cell) {
   vec2 q = (vec2(cell) + 0.5) / vec2(uGrid);        // 0..1 from the top left
@@ -138,7 +133,14 @@ vec3 skyAt(ivec2 cell) {
   vec2 cf = vec2(cell);
   // stars
   float hs = hash(cf * 1.37);
-  if (hs > 0.988) sky = mix(sky, vec3(0.95, 0.95, 1.0), uStars * (0.55 + 0.45 * sin(uTime * 2.0 + hs * 90.0)));
+  if (hs > 0.988) {
+    float tw = 1.0;                                     // most stars shine steadily; a third of them blink out for under a second, every ten seconds or so, each in its own time
+    if (hash(cf * 0.71 + 3.1) > 0.67) {
+      float ph = fract(uTime / (7.0 + 8.0 * hash(cf * 1.9 + 5.0)) + hs * 90.0);
+      tw = 1.0 - 0.75 * smoothstep(0.0, 0.03, ph) * (1.0 - smoothstep(0.03, 0.07, ph));
+    }
+    sky = mix(sky, vec3(0.95, 0.95, 1.0), uStars * 0.85 * tw);
+  }
   // the moon, with its real phase, the same size as the sun and drawn first so the sun is in front of it
   if (uMoon.z > 0.5) {
     float R = 42.0 * min(float(uGrid.y) * SILL / 206.0, float(uGrid.x) * 0.5 / 146.0);
@@ -151,7 +153,7 @@ vec3 skyAt(ivec2 cell) {
       if (lit) {
         sky = vec3(0.93, 0.92, 0.80);
         if (hash(floor(mq * 7.0) + 31.0) > 0.82) sky = vec3(0.80, 0.80, 0.70);  // a few grey seas
-      } else if (uStars > 0.0) sky = mix(sky, vec3(0.20, 0.22, 0.32), 0.7);   // the dark side, faintly there at night
+      } else sky = mix(uTop, uHor, pow(q.y, 1.3));                              // the dark side is not drawn: just the bare sky, so it hides the stars behind it
     }
   }
   // sun and moon: round discs in cell units (a cell is twice as tall as wide)
@@ -161,14 +163,6 @@ vec3 skyAt(ivec2 cell) {
     float pot = 42.0 * min(float(uGrid.y) * SILL / 206.0, float(uGrid.x) * 0.5 / 146.0);   // half the pot's rim, in cells: the sun is as wide as the pot
     if (r < pot) sky = vec3(1.0, 0.92, 0.45);
     else if (r < pot + 5.0) sky = mix(sky, vec3(1.0, 0.75, 0.3), 0.55);
-  }
-  // clouds drift sideways
-  float n = vnoise(vec2(cf.x * 0.035 - uTime * 0.02 * (1.0 + uWind), cf.y * 0.07)) * 0.7
-          + vnoise(vec2(cf.x * 0.08 - uTime * 0.035 * (1.0 + uWind), cf.y * 0.16 + 7.0)) * 0.3;
-  float edge = 1.0 - uCloud * 0.9;
-  if (n > edge) {
-    float k = floor((n - edge) / max(0.1, 1.0 - edge) * 2.99) / 2.0;   // two or three flat bands, like drawn clouds
-    sky = mix(sky, sky * 0.82 + vec3(0.2 * clamp(lum * 2.0, 0.0, 1.0)), 0.5 + 0.5 * k);
   }
   // fog dims and greys everything
   sky = mix(sky, vec3(lum * 0.6 + 0.22), uFog * 0.75);
@@ -193,18 +187,18 @@ vec3 skyAt(ivec2 cell) {
     float px = (uPlaneDir > 0.0 ? uPlane : 1.0 - uPlane) * 1.3 - 0.15;
     vec2 d = vec2((q.x - px) * float(uGrid.x), (q.y - uPlaneY) * float(uGrid.y)) * vec2(1.0, 1.0);
     float k = uPlaneDir;                                  // k: the way it faces
-    float scale = max(1.0, float(uGrid.x) / 150.0);       // a tiny, faraway plane: about seven cells long
+    float scale = max(1.0, float(uGrid.x) / 150.0);       // a tiny, faraway plane: about eight cells long
     float u = d.x * k / scale, v = d.y / scale;           // along the body, nose at +u
-    bool body = u > -3.5 && u < 3.5 && v > -0.5 && v < 0.5;
-    bool wing = u > -1.0 && u < 1.0 && v >= 0.5 && v < 1.5;
-    bool fin = u > -3.5 && u < -2.0 && v > -1.5 && v <= -0.5;
+    bool body = u > -4.0 && u < 4.0 && v > -0.5 && v < 0.5;
+    bool wing = u > -1.5 && u < 1.5 && v >= 0.5 && v < 1.5;
+    bool fin = u > -4.0 && u < -2.5 && v > -1.5 && v <= -0.5;
     if (uStars > 0.0) {
       if (body || wing || fin) sky = mix(sky, vec3(0.34, 0.38, 0.56), 0.9);                            // dim in the moonlight
       if (body && fract(uTime * 1.5) < 0.5 && u < -1.5) sky = vec3(1.0, 0.2, 0.2);                       // a blinking red light
       else if (wing && fract(uTime * 1.1 + 0.4) < 0.5) sky = vec3(0.4, 1.0, 0.5);
     } else {
       if (body || wing || fin) sky = vec3(0.97, 0.97, 1.0);
-      else if (u < -4.0 && u > -22.0 && v > -0.5 && v < 0.5 && uCloud < 0.9) sky = mix(sky, vec3(1.0), 0.5 * (1.0 + (u + 4.0) / 18.0));   // a short trail
+      else if (u < -4.5 && u > -22.0 && v > -0.5 && v < 0.5 && uCloud < 0.9) sky = mix(sky, vec3(1.0), 0.5 * (1.0 + (u + 4.5) / 17.5));   // a short trail
     }
   }
   if (uHoliday == 2.0) {                            // New Year: fireworks, one burst after another
@@ -284,6 +278,7 @@ void main() {
   float cellH = 1.0 / float(uGrid.y);
   if (uKey > 0.5 && !plant) { o = vec4(1.0, 0.0, 1.0, 1.0); return; }
   vec3 back;                                        // what is behind a plant cell, or the whole cell if empty
+  bool glow = false;                                // sky glass and fairy lights shine by themselves; wood, sill and wall are lit by the room (uDim)
   if (uSkyOn < 0.5) back = vec3(0.0);
   else if (fy < SILL - cellH * 3.0) {               // the window: sky, in a painted wooden frame with a bevel
     float cw1 = 1.0 / float(uGrid.x);
@@ -299,9 +294,10 @@ void main() {
         float k = mod(float(cell.x / 7 + cell.y / 7), 4.0);
         vec3 bulb = uHoliday == 3.0 ? (k < 2.0 ? vec3(1.0, 0.25, 0.4) : k < 3.0 ? vec3(1.0, 0.7, 0.8) : vec3(1.0, 0.95, 0.9)) : k < 1.0 ? vec3(1.0, 0.2, 0.2) : k < 2.0 ? vec3(0.3, 1.0, 0.4) : k < 3.0 ? vec3(1.0, 0.85, 0.3) : vec3(0.4, 0.6, 1.0);
         wood = bulb * (0.55 + 0.45 * step(0.5, fract(uTime * 0.8 + k * 0.25)));
+        glow = true;
       }
       back = wood;
-    } else back = skyAt(cell) * (inner < cw1 * 3.0 ? 0.85 : 1.0);
+    } else { back = skyAt(cell) * (inner < cw1 * 3.0 ? 0.85 : 1.0); glow = true; }
   } else if (fy < SILL + cellH * 2.0) {             // the top of the sill: a deep ledge, lit by the sky, jutting out past the frame
     float depth = (fy - (SILL - cellH * 3.0)) / (cellH * 5.0);
     back = mix(vec3(0.93, 0.80, 0.60), vec3(0.78, 0.63, 0.43), depth) * (0.80 + 0.20 * skyAt(ivec2(cell.x, 2)).b);
@@ -310,6 +306,7 @@ void main() {
   else if (fy < SILL + cellH * 11.0) back = vec3(0.09, 0.05, 0.04);                                                    // the shadow under it
   else if (fy < SILL + cellH * 14.0) back = vec3(0.40, 0.28, 0.18);                                                    // the apron board under the ledge
   else back = mix(vec3(0.17, 0.11, 0.12), vec3(0.07, 0.05, 0.07), (fy - SILL) / (1.0 - SILL)) + vec3(0.0, 0.0, 0.0) * hash(vec2(cell));   // the wall below
+  if (!glow) back *= uDim;
   if (!plant) {
     if (uSkyOn < 0.5) { o = vec4(0.0); return; }
     vec3 sk = floor(back * 7.0 + bayer(cell) + 0.5) / 7.0;      // posterised, dithered: bands like an old screen
@@ -317,6 +314,7 @@ void main() {
     return;
   }
   vec3 c = d.rgb * 0.86 + bayer(cell) * 0.14;
+  if (uSkyOn > 0.5 && uKey < 0.5) c *= mix(0.78, 1.0, clamp((uDim - 0.3) / 0.6, 0.0, 1.0));   // the plant is a little darker in a dark room
   vec3 best = PAL[0]; float bd = 9.0;
   for (int i = 0; i < 22; i++) {
     vec3 e = c - PAL[i];
@@ -352,15 +350,7 @@ uniform float uFilm;                                // the retro app look: vigne
 out vec4 o;
 void main() {
   vec2 frag = gl_FragCoord.xy;
-  float mask = 1.0;
-  if (uFilm > 0.0) {                                // an old tube: the picture bulges a little and the corners are round
-    vec2 uv = frag / uSize * 2.0 - 1.0;
-    float r2 = dot(uv, uv);
-    vec2 w = uv;
-    vec2 a = abs(w);
-    mask = 1.0;
-    frag = clamp((w * 0.5 + 0.5) * uSize, vec2(0.0), uSize - 1.0);
-  }
+  if (uFilm > 0.0) frag = clamp(frag, vec2(0.0), uSize - 1.0);
   vec4 s = texelFetch(uScene, ivec2(frag), 0);
   vec3 c = s.rgb + texture(uBloom, frag / uSize).rgb * uGlow;
   if (uFilm > 0.0) {
@@ -378,7 +368,7 @@ void main() {
   }
   if (uFilm > 0.0) {
     vec2 uv = gl_FragCoord.xy / uSize - 0.5;
-    c *= (1.0 - uFilm * 0.12 * dot(uv, uv)) * mask;
+    c *= (1.0 - uFilm * 0.12 * dot(uv, uv));
     c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.05 * uFilm;
   }
   o = vec4(c, 1.0);
@@ -598,7 +588,7 @@ function box(cells, c0, r0, w, h, a) {             // a clear, outlined panel: t
     const edge = r === r0 || r === r0 + h - 1, side = c === c0 || c === c0 + w - 1;
     const g = edge && side ? "+" : edge ? "-" : side ? "|" : null;
     if (g) put(cells, c, r, glyphChars.indexOf(g), CREAM, a * 0.8);
-    else { const o = (r * cols + c) * 4; if (o >= 0 && o < cells.length) cells[o + 3] = 0; }
+    else if (c >= 0 && r >= 0 && c < cols && r < rows) cells[(r * cols + c) * 4 + 3] = 0;
   }
 }
 function drawUI(cells, t, dt) {
@@ -831,12 +821,13 @@ function moonPhase() {
   if (preview.on && preview.moon !== null) return preview.moon;
   if (query.has("moon")) return (parseFloat(query.get("moon")) || 0) % 1;
   const jd = Date.now() / 86400000 + 2440587.5;
-  return ((((jd - 2451550.1) / 29.530588853) % 1) + 1) % 1;
+  return ((((jd - 2451550.26) / 29.530588853) % 1) + 1) % 1;
 }
+const NY_CLOCK = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "numeric", hour12: false });
 function nyHour() {
   if (preview.on && preview.hour !== null) return preview.hour;
   if (query.has("hour")) return parseFloat(query.get("hour")) || 0;
-  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "numeric", hour12: false }).formatToParts(new Date());
+  const parts = NY_CLOCK.formatToParts(new Date());
   const get = (t) => parseInt(parts.find((x) => x.type === t).value, 10);
   return (get("hour") % 24) + get("minute") / 60;
 }
@@ -854,6 +845,10 @@ async function loadWeather() {
     Object.assign(sky, { code: c.weather_code, cloud: c.cloud_cover / 100, wind: Math.min(1.5, c.wind_speed_10m / 25) });
     store.set("nt-weather", JSON.stringify({ code: sky.code, cloud: sky.cloud, wind: sky.wind }));
   } catch { /* offline: the last weather, or a clear sky */ }
+}
+let senderLine = "";
+async function loadSenderLine() {
+  try { senderLine = ((await (await fetch("https://nigina.org/api/now", { cache: "no-store" })).json()).line || "").trim(); } catch {}
 }
 // [hour, top colour, horizon colour]
 const SKY_KEYS = [
@@ -908,11 +903,19 @@ function skyUniforms(p, t) {
   gl.uniform3f(p.u.uSun, 0.1 + 0.8 * sunU, 0.64 - 0.5 * Math.sin(Math.PI * sunU), h >= 6 && h <= 19 && clear ? 1 : 0);
   gl.uniform3f(p.u.uMoon, 0.1 + 0.8 * moonU, 0.64 - 0.5 * Math.sin(Math.PI * moonU), moonUp && clear ? 1 : 0);
   gl.uniform1f(p.u.uMoonP, mp);
+  gl.uniform1f(p.u.uDim, 0.26 + 0.64 * Math.min(1, Math.max(0, ((lum(top) + lum(hor)) / 2 - 0.05) / 0.55)));   // how bright the room is: full by day, dim at night
 }
 if (SKY) {
   loadWeather(); setInterval(loadWeather, 20 * 60 * 1000);
-  window.nginaRefresh = loadWeather;                // the app calls this each time it comes to the front
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) loadWeather(); });
+  // the app calls this each time it comes to the front: the web view can stay alive for days, so everything that changes is read again
+  const refresh = () => {
+    loadWeather();
+    if (!ORCHID) return;
+    loadLetter(); loadSenderLine();
+    if (!query.has("day")) { orchidDay = (Date.now() - PLANTED) / 86400000; if (flowerSet && !LAPSE) wasm.set_day(orchidDay); }
+  };
+  window.nginaRefresh = refresh;
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 }
 
 function setLetter(on, t) {
@@ -921,12 +924,13 @@ function setLetter(on, t) {
   letterBox.classList.toggle("show", on);
   canvas.style.opacity = on ? ".3" : "";
 }
+const CALM = matchMedia("(prefers-reduced-motion: reduce)");
 function letterTick(t) {
   if (!letter.text || !opened) return;
   if (!letter.auto && t - openAt > 6) { letter.auto = true; setLetter(true, t); }   // the plant first, then the words
   if (!letter.from) return;
   const all = [...letter.text];
-  const n = seenText === letter.text || matchMedia("(prefers-reduced-motion: reduce)").matches ? all.length : Math.min(all.length, Math.floor((t - letter.from) * 26));
+  const n = seenText === letter.text || CALM.matches ? all.length : Math.min(all.length, Math.floor((t - letter.from) * 26));
   if (n === letter.shown) return;
   letter.shown = n;
   letterText.textContent = all.slice(0, n).join("");
@@ -938,10 +942,6 @@ if (ORCHID) loadLetter();
 // A line of quiet words cycles on the wall under the windowsill: a greeting, how far along the plant is, New York's weather,
 // and the sender's own line (from /write). Only in the app.
 const say = document.getElementById("say");
-let senderLine = "";
-async function loadSenderLine() {
-  try { senderLine = ((await (await fetch("https://nigina.org/api/now", { cache: "no-store" })).json()).line || "").trim(); } catch {}
-}
 function sayLines() {
   const h = new Date().getHours();
   const hello = h < 5 ? "still up, nigina?" : h < 12 ? "good morning, nigina." : h < 18 ? "hello, nigina." : "good evening, nigina.";
@@ -955,7 +955,7 @@ function sayLines() {
   if (hol === 3) out.push("this one is for you.");
   out.push(wx);
   if (senderLine) out.push(senderLine);
-  out.push(hello);
+  if (!first) out.push(hello);                       // the first visit has already been greeted
   return out;
 }
 const VARIANTS = [

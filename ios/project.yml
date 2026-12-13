@@ -21,6 +21,7 @@ targets:
       - path: ../web
         type: folder
         buildPhase: resources
+        excludes: [write.html, og.jpg]      # the sender's page and the link preview image have no use inside the app
     preBuildScripts:
       - name: Build tulips.wasm
         basedOnDependencyAnalysis: false
@@ -52,6 +53,8 @@ targets:
       path: Widget/Info.plist
       properties:
         CFBundleDisplayName: Nigina
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
