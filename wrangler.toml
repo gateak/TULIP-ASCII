@@ -1,5 +1,5 @@
 # Cloudflare Worker for https://nigina.org: the page, its script and the wasm in ./web, plus
-# worker.js, which only sends http visitors to https.
+# worker.js, which sends http visitors to https and keeps the note the phone widget shows (/api/now, /write).
 # Pushing to main deploys it (.github/workflows/deploy.yml builds the wasm first). By hand: ./build.sh, then
 # CLOUDFLARE_ACCOUNT_ID=<personal account id> npx wrangler deploy (the id is kept out of the repo).
 name = "nigina-tulips"
@@ -15,3 +15,12 @@ routes = [
 directory = "./web"
 binding = "ASSETS"
 run_worker_first = true # so worker.js sees http requests before the files are served
+
+# the one note the widget shows; a Durable Object needs no id, the first deploy creates it
+[[durable_objects.bindings]]
+name = "NOTES"
+class_name = "Notes"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Notes"]

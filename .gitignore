@@ -2,3 +2,6 @@
 /web/tulips.wasm
 /.wrangler
 /.playwright-mcp
+ios/Nigina.xcodeproj/
+ios/build/
+/preview/

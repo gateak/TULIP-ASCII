@@ -29,6 +29,13 @@
   #open:focus-visible { outline: 1px dashed #efe6d2; outline-offset: -6px; }
   #open.gone { animation: none; opacity: 0; transition: opacity .5s; pointer-events: none; }
   @media (orientation: portrait) { #open { top: 79%; } }
+  /* "welcome back.": on a return visit, under the greeting and above the hint */
+  #welcome { position: fixed; left: 50%; top: 68%; transform: translateX(-50%); margin: 0; white-space: nowrap; pointer-events: none;
+    color: #f6eedc; font: 16px/1 Menlo, Consolas, "DejaVu Sans Mono", "Roboto Mono", "Courier New", monospace;
+    letter-spacing: .3em; text-indent: .3em; text-shadow: 0 0 14px rgba(255, 240, 210, .5); opacity: 0; transition: opacity 1.6s; }
+  #welcome.show { opacity: .9; transition-delay: 1.6s; }
+  #welcome.gone { opacity: 0; transition: opacity .5s; }
+  @media (orientation: portrait) { #welcome { top: 73.5%; } }
   @keyframes arrive { to { opacity: .8; } }
   @keyframes pulse { 50% { opacity: .35; } }
   @media (prefers-reduced-motion: reduce) { #open { animation: arrive 1.2s 3.0s forwards; } }
@@ -42,9 +49,26 @@
   #again.show { opacity: 1; pointer-events: auto; }
   #again:active { background: #2a2118; }
   #again:focus-visible { outline: 1px dashed #efe6d2; outline-offset: -6px; }
-  canvas { transition: opacity .7s; }
   #note { position: fixed; inset: 0; display: none; place-items: center; padding: 2rem; text-align: center;
     color: #c9c4d8; font: 14px/1.5 Menlo, Consolas, monospace; }
+  /* the hint, "welcome back." and the button are drawn into the character grid by main.js (see drawUI);
+     these elements stay only for the keyboard and screen readers */
+  #open, #welcome, #again { position: fixed; left: 0; top: 0; bottom: auto; width: 1px; height: 1px; min-height: 0; padding: 0; margin: -1px;
+    overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; opacity: 0; animation: none; transform: none; box-shadow: none; }
+  #open.gone { visibility: hidden; }
+  #again:not(.show) { visibility: hidden; }
+  canvas { transition: opacity 1.6s; }
+  /* the letter: only the iPhone app ever fills it (main.js); it fades in over the dimmed plant */
+  #say { position: fixed; left: 0; right: 0; bottom: 5.5%; text-align: center; pointer-events: none; opacity: 0; transition: opacity 1s;
+    font: 15px/1.4 Menlo, Consolas, "DejaVu Sans Mono", "Roboto Mono", "Courier New", monospace; letter-spacing: .08em; color: #ffe2a8;
+    text-shadow: 2px 2px 0 #3a1c08, 0 0 10px rgba(255, 190, 90, .45); padding: 0 24px; }
+  #say.on { opacity: .95; }
+  #letter { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; box-sizing: border-box;
+    padding: 12vh 9vw; pointer-events: none; opacity: 0; transition: opacity 1.6s; }
+  #letter.show { opacity: 1; }
+  #letter p { margin: 0; max-width: 26rem; text-align: center; white-space: pre-wrap; overflow-wrap: anywhere; color: #f6eedc;
+    font: 17px/1.8 Menlo, Consolas, "DejaVu Sans Mono", "Roboto Mono", "Courier New", monospace; letter-spacing: .04em;
+    color: #ffe2a8; text-shadow: 2px 2px 0 #3a1c08, 0 0 10px rgba(255, 190, 90, .45); }
 </style>
 </head>
 <body>
@@ -53,6 +77,8 @@
 <button id="open" type="button">click to open</button>
 <p id="welcome">welcome back.</p>
 <button id="again" type="button"></button>
+<div id="say" aria-live="polite"></div>
+<div id="letter" aria-live="polite"><p id="letter-text"></p></div>
 <p id="note">These flowers need WebGL 2 and WebAssembly, which this browser does not offer.</p>
 <script type="module" src="main.js"></script>
 </body>

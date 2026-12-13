@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>write</title>
+<style>
+  html, body { margin: 0; background: #000; color: #f6eedc; font: 16px/1.5 Menlo, Consolas, monospace; }
+  main { max-width: 30rem; margin: 0 auto; padding: 2rem 1.2rem 4rem; }
+  h1 { font-size: 1rem; font-weight: normal; letter-spacing: .3em; opacity: .7; }
+  label { display: block; margin: 1.4rem 0 .4rem; opacity: .7; font-size: .85rem; }
+  textarea, input, select { width: 100%; box-sizing: border-box; background: #14100c; color: inherit; border: 1px solid rgba(246,238,220,.4);
+    border-radius: 10px; padding: .8rem; font: inherit; }
+  textarea { min-height: 7rem; resize: vertical; }
+  button { margin-top: 1.4rem; width: 100%; padding: .9rem; background: #f6eedc; color: #000; border: 0; border-radius: 24px; font: inherit; cursor: pointer; }
+  #now, #letternow { margin-top: 2rem; opacity: .6; font-size: .85rem; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<main>
+  <h1>WHAT SHOWS ON HER PHONE</h1>
+  <label for="line">the line under the flowers (empty: the usual hints)</label>
+  <textarea id="line" maxlength="240" placeholder="good morning."></textarea>
+  <label for="flower">flowers</label>
+  <select id="flower"><option value="">they change by themselves</option><option value="tulips">tulips</option><option value="roses">roses</option><option value="peony">peonies</option></select>
+  <label for="token">your key (kept on this phone only)</label>
+  <input id="token" type="password" autocomplete="current-password">
+  <button id="send" type="button">send</button>
+  <p id="now"></p>
+
+  <h1 style="margin-top:3rem">THE LETTER AT THE END</h1>
+  <label for="letter">shown in the app once its day arrives (up to 1500 letters; the server keeps it back until then)</label>
+  <textarea id="letter" maxlength="1500" style="min-height:12rem" placeholder="happy valentine's day, ..."></textarea>
+  <label for="unlock">appears on (the plant's last flower opens on 14 February)</label>
+  <input id="unlock" type="datetime-local">
+  <button id="sendletter" type="button">save the letter</button>
+  <p id="letternow"></p>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  $("token").value = localStorage.getItem("write-token") || "";
+  async function show() {
+    try {
+      const n = await (await fetch("/api/now", { cache: "no-store" })).json();
+      $("line").value = n.line || "";
+      $("flower").value = n.flower || "";
+      $("now").textContent = n.updated ? `showing since ${new Date(n.updated).toLocaleString()}` : "nothing set yet";
+    } catch { $("now").textContent = "could not reach the server"; }
+  }
+  $("send").onclick = async () => {
+    localStorage.setItem("write-token", $("token").value);
+    $("now").textContent = "sending...";
+    const r = await fetch("/api/now", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer " + $("token").value },
+      body: JSON.stringify({ line: $("line").value, flower: $("flower").value || null }),
+    });
+    if (r.ok) { $("now").textContent = "sent. her widget updates within about half an hour."; }
+    else { $("now").textContent = r.status === 401 ? "that key is not right" : "something went wrong"; }
+  };
+  show();
+
+  const auth = () => ({ authorization: "Bearer " + $("token").value });
+  const local = (iso) => { const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+  async function showLetter() {
+    try {
+      const l = await (await fetch("/api/letter", { cache: "no-store", headers: auth() })).json();
+      $("letter").value = l.text || "";
+      $("unlock").value = l.unlock ? local(l.unlock) : "";
+      $("letternow").textContent = l.updated ? `saved ${new Date(l.updated).toLocaleString()}` : "no letter yet";
+    } catch { $("letternow").textContent = "could not reach the server"; }
+  }
+  $("sendletter").onclick = async () => {
+    localStorage.setItem("write-token", $("token").value);
+    $("letternow").textContent = "saving...";
+    const r = await fetch("/api/letter", {
+      method: "POST",
+      headers: { "content-type": "application/json", ...auth() },
+      body: JSON.stringify({ text: $("letter").value, unlock: $("unlock").value ? new Date($("unlock").value).toISOString() : "" }),
+    });
+    if (r.ok) { $("letternow").textContent = "saved. the app will show it from that moment."; }
+    else { $("letternow").textContent = r.status === 401 ? "that key is not right" : "something went wrong"; }
+  };
+  showLetter();
+</script>
+</body>
+</html>
