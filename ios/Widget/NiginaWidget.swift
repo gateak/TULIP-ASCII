@@ -101,6 +101,31 @@ private func newYorkHour(_ date: Date) -> Double {
     return Double(c.hour ?? 12) + Double(c.minute ?? 0) / 60
 }
 
+/// Sunrise and sunset in New York today, as clock hours (NOAA's simple solar formulas: good to a few minutes). Same as the app's.
+private func sunTimes(_ date: Date) -> (rise: Double, set: Double) {
+    var utc = Calendar(identifier: .gregorian)
+    utc.timeZone = TimeZone(identifier: "UTC") ?? .current
+    let rad = Double.pi / 180, lat = 40.7128 * rad, lon = -74.006
+    let day = Double(utc.ordinality(of: .day, in: .year, for: date) ?? 1)
+    let b = (360.0 / 365.0) * (day - 81) * rad
+    let eot = 9.87 * sin(2 * b) - 7.53 * cos(b) - 1.5 * sin(b)                                  // minutes
+    let decl = 23.44 * rad * sin((360.0 / 365.0) * (day + 284) * rad)
+    let cosH = (sin(-0.833 * rad) - sin(lat) * sin(decl)) / (cos(lat) * cos(decl))
+    let half = acos(min(1, max(-1, cosH))) / rad / 15                                          // hours from solar noon to sunrise
+    let offset = Double(TimeZone(identifier: "America/New_York")?.secondsFromGMT(for: date) ?? -18000) / 3600
+    let noon = 12 - lon / 15 - eot / 60 + offset
+    return (noon - half, noon + half)
+}
+
+/// The hour the sky is drawn for: its day runs from 6:30 (sunrise) to 18:30 (sunset), and the real clock is stretched to fit, so the
+/// sunset always lands where the sky is gold and short winter days stay short. Same as the app's.
+private func skyHour(_ date: Date) -> Double {
+    let h = newYorkHour(date), (sr, ss) = sunTimes(date)
+    if h < sr { return h * 6.5 / sr }
+    if h < ss { return 6.5 + (h - sr) * 12 / (ss - sr) }
+    return 18.5 + (h - ss) * 5.5 / (24 - ss)
+}
+
 private let skyKeys: [(h: Double, top: RGB, hor: RGB)] = [
     (0, (0.03, 0.04, 0.13), (0.07, 0.08, 0.22)), (5, (0.04, 0.05, 0.16), (0.14, 0.12, 0.30)), (6.5, (0.22, 0.30, 0.58), (0.98, 0.55, 0.36)),
     (8.5, (0.28, 0.52, 0.92), (0.66, 0.82, 1.0)), (16.5, (0.26, 0.50, 0.90), (0.64, 0.80, 1.0)), (18.5, (0.30, 0.26, 0.55), (1.0, 0.52, 0.26)),
@@ -125,7 +150,7 @@ private struct Sky {
     let roomLight: Double               // how bright the room is: full by day, dim at night (as the app's uDim)
 
     init(weather w: Weather, date: Date) {
-        let h = newYorkHour(date)
+        let h = skyHour(date)
         var k = 1
         while k < skyKeys.count - 1 && skyKeys[k].h < h { k += 1 }
         let a = skyKeys[k - 1], b = skyKeys[k]
@@ -141,15 +166,20 @@ private struct Sky {
         fog = code == 45 || code == 48 ? 1 : 0
         let c = min(1, max(w.cloud, code == 3 ? 0.85 : 0, isRain || isSnow ? 0.9 : 0, code == 2 ? 0.5 : 0, code == 1 ? 0.2 : 0))
         cloud = c
-        let grey = min(0.75, c * 0.55 + (isRain ? 0.2 : 0)), dim = isStorm ? 0.55 : isRain ? 0.72 : 1
+        // the sunrise and the sunset come first: weather greys and darkens the sky, but never takes the gold out of it
+        let gold = max(0, 1 - abs(h - 18.5) / 1.7, 1 - abs(h - 6.5) / 1.3)
+        let grey = min(0.75, c * 0.55 + (isRain ? 0.2 : 0)) * (1 - 0.8 * gold)
+        let dim0 = isStorm ? 0.55 : isRain ? 0.72 : 1, dim = dim0 + (1 - dim0) * 0.7 * gold
         let lt = (top0.r + top0.g + top0.b) / 3, lh = (hor0.r + hor0.g + hor0.b) / 3
         let t1 = mix(top0, (lt, lt, lt), grey), h1 = mix(hor0, (lh, lh, lh), grey)
         top = (t1.r * dim, t1.g * dim, t1.b * dim)
         hor = (h1.r * dim, h1.g * dim, h1.b * dim)
         night = h < 6 || h >= 19.5
         clear = c < 0.75 && fog == 0
-        let sunU = (h - 6) / 13
-        sun = h >= 6 && h <= 19 && clear ? (0.1 + 0.8 * sunU, 0.58 - 0.42 * sin(Double.pi * sunU)) : nil
+        // the window faces west, over Manhattan from Queens: the sun comes in from the south (the left) in the afternoon and sets behind the skyline
+        let sunU = min(1, max(0, (h - 6.5) / 12))
+        let showSun = h >= 6.5 && h <= 19 && (clear || (gold > 0.25 && !isRain && !isSnow))
+        sun = showSun ? (-0.45 + 0.82 * sunU, 0.58 - 0.40 * sin(Double.pi * sunU * 0.98)) : nil
         // the moon keeps its own hours: a full moon rises at sunset, a first quarter at noon. Same path as the sun.
         let p = moonPhase(date)
         let tm = ((h - 6 - 24 * p).truncatingRemainder(dividingBy: 24) + 24).truncatingRemainder(dividingBy: 24)
@@ -201,11 +231,16 @@ private struct Sky {
                 c = b
             }
         }
-        if rain > 0 {
-            let colm = (cx / 2).rounded(.down) + (cy * 0.15).rounded(.down)
-            if hash(colm, 3) < rain * 0.3 {
-                let v = cy * 0.1 + hash(colm, 5) * 7 + seed * 0.37
-                if v - v.rounded(.down) < 0.3 { c = mix(c, (0.62, 0.72, 1.0), 0.85) }
+        if rain > 0 {                                   // two layers of thin slanted streaks, as in the app: a faint far one and a brighter near one
+            let sway = (9 * sin(seed * 0.35) + 3.5 * sin(seed * 0.9 + 1.7)) * 0.7
+            for layer in 0..<2 {
+                let near = Double(layer)
+                let col = (cx + sway * (0.6 + 0.4 * near) + cy * 0.24).rounded(.down) + 57 * near
+                guard hash(col, 3) < rain * (layer == 0 ? 0.26 : 0.11) else { continue }
+                let v = cy * (layer == 0 ? 0.11 : 0.05) - seed * 0.37 * (1 + 0.4 * hash(col, 9)) + hash(col, 5)
+                if v - v.rounded(.down) < (layer == 0 ? 0.34 : 0.28) {
+                    c = mix(c, layer == 0 ? (0.5, 0.6, 0.92) : (0.78, 0.86, 1.0), layer == 0 ? 0.5 : 0.9)
+                }
             }
         }
         if snow > 0 {
@@ -216,9 +251,13 @@ private struct Sky {
             let bx = (0.25 + 0.5 * hash(seed, 1)) * Double(cols) + ((hash((cy / 4).rounded(.down), 7) - 0.5) * 6).rounded(.down) + cy * 0.25
             if abs(cx - bx) < 1.2 && q.1 < 0.6 { c = (1, 1, 0.85) }
         }
-        return c
+        return (glow(c.r), glow(c.g), glow(c.b))
     }
 }
+
+/// What the app's glow does to a colour: bright ones come out about 1.6 times brighter and clip at white; measured against the app's own pictures.
+private func glow(_ v: Double) -> Double { min(1, v * (1.75 - 0.5 * v)) }
+private func glow(_ r: Double, _ g: Double, _ b: Double) -> Color { Color(red: glow(r), green: glow(g), blue: glow(b)) }
 
 private let bayer: [Double] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map { ($0 + 0.5) / 16 - 0.5 }
 
@@ -251,9 +290,9 @@ struct NiginaWidgetView: View {
     let entry: Entry
 
     // wood, as in the app's window
-    private let wood = Color(red: 0.62, green: 0.43, blue: 0.26)
-    private let woodLit = Color(red: 0.82, green: 0.62, blue: 0.40)
-    private let woodDark = Color(red: 0.30, green: 0.18, blue: 0.10)
+    private let wood = glow(0.62, 0.43, 0.26)
+    private let woodLit = glow(0.82, 0.62, 0.40)
+    private let woodDark = glow(0.30, 0.18, 0.10)
 
     var body: some View {
         GeometryReader { geo in
@@ -281,7 +320,7 @@ struct NiginaWidgetView: View {
             }
             // a little haze, like the app's old tube: a soft glow bleeding between the blocks, and darker corners
             scene
-                .overlay(scene.blur(radius: max(2, w * 0.012)).opacity(0.30).blendMode(.screen))
+                .overlay(scene.blur(radius: max(2, w * 0.012)).opacity(0.10).blendMode(.screen))
                 .overlay(RadialGradient(colors: [.clear, .black.opacity(0.28)], center: .center, startRadius: min(w, h) * 0.45, endRadius: max(w, h) * 0.75))
         }
         .containerBackground(Color.black, for: .widget)
@@ -297,6 +336,7 @@ struct NiginaWidgetView: View {
         let e = min(1, Double(entry.day) / 36), ease = e * e * (3 - 2 * e)
         let frac = CGFloat((1100 + 1400 * ease) / 2500)
         return img
+            .overlay(img.blendMode(.plusLighter).opacity(0.4))       // the app's glow brightens the plant too
             .frame(height: win.height * 1.02 * frac)
             .frame(width: win.width, height: win.height, alignment: .bottom)
             .clipped()
@@ -306,13 +346,13 @@ struct NiginaWidgetView: View {
     /// The sill: a lit ledge that juts out past the frame, its front face, a shadow, the wall under it.
     private func windowsill(width w: CGFloat, top: CGFloat, height: CGFloat) -> some View {
         ZStack(alignment: .top) {
-            Color(red: 0.40, green: 0.28, blue: 0.18)
+            glow(0.40, 0.28, 0.18)
             VStack(spacing: 0) {
-                Color(red: 0.93, green: 0.80, blue: 0.60).frame(height: max(4, height * 0.16))
-                Color(red: 0.78, green: 0.63, blue: 0.43).frame(height: max(3, height * 0.07))
-                Color(red: 0.66, green: 0.50, blue: 0.32).frame(height: max(4, height * 0.15))
-                Color(red: 0.09, green: 0.05, blue: 0.04).frame(height: max(2, height * 0.06))
-                Color(red: 0.46, green: 0.32, blue: 0.20).frame(height: max(3, height * 0.12))
+                glow(0.93, 0.80, 0.60).frame(height: max(4, height * 0.16))
+                glow(0.78, 0.63, 0.43).frame(height: max(3, height * 0.07))
+                glow(0.66, 0.50, 0.32).frame(height: max(4, height * 0.15))
+                glow(0.09, 0.05, 0.04).frame(height: max(2, height * 0.06))
+                glow(0.46, 0.32, 0.20).frame(height: max(3, height * 0.12))
                 Spacer(minLength: 0)
             }
         }

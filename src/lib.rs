@@ -236,6 +236,8 @@ fn brush(g: &Grid, pts: &[P2], hws: &[f32], av: &[f32], mut f: impl FnMut(usize,
 }
 
 // ---------------------------------------------------------------- stems, leaves, ribbon
+const DUST: V3 = [0.45, 0.20, 0.55]; // faint violet specks behind the bouquet
+const FIREFLY: V3 = [1.0, 0.8, 0.4];
 const STEM_N: usize = 14;
 const STEM: V3 = [0.44, 0.69, 0.30];
 const LEAF_D: V3 = [0.07, 0.33, 0.21];
@@ -1029,6 +1031,7 @@ struct Scene {
     still: Grid, // the same grid with no wind in it, for the greeting
     cv: Canvas,
     cells: Vec<u8>,
+    dust: Vec<f32>, // brightness of the background specks, per cell
     glyphs: Vec<u8>,
     start: [u8; 8],
     count: [u8; 8],
@@ -1069,6 +1072,7 @@ impl Scene {
             still: Grid { cols: 0, rows: 0, shift: Vec::new() },
             cv: Canvas::new(0),
             cells: Vec::new(),
+            dust: Vec::new(),
             glyphs,
             start,
             count,
@@ -1101,6 +1105,19 @@ impl Scene {
         self.cv = Canvas::new(n);
         self.cells = vec![0; n * 4];
         self.layout();
+        // a cloud of faint specks behind the flowers, thinning out toward the edges
+        let (s, oy, half) = (self.scale, self.oy, cols as f32 * 0.5);
+        let wide = (cols as f32 / s * 0.21).max(40.0);
+        self.dust = vec![0.0; n];
+        for r in 0..rows {
+            for c in 0..cols {
+                if hash3(r as u32, c as u32, 1) % 100 < 35 {
+                    let (x, y) = ((c as f32 + 0.5 - half) * 0.5 / s, (r as f32 + 0.5 - oy) / s);
+                    let d2 = (x / wide) * (x / wide) + ((y - 75.0) / 80.0) * ((y - 75.0) / 80.0);
+                    self.dust[r * cols + c] = 0.13 * (-d2 * 1.6).exp();
+                }
+            }
+        }
     }
 
     /// Place the bouquet for the current grid: scale it to fit, run the stems up from the tie, and
@@ -1324,7 +1341,7 @@ impl Scene {
 
         let (day, orchid) = (self.day, self.orchid);
         let on_orchid = self.flower == 3;
-        let Scene { grid, still, cv, cells, flowers, leaves, start, count, .. } = self;
+        let Scene { grid, still, cv, cells, flowers, leaves, dust, start, count, .. } = self;
         let (start, count) = (*start, *count);
         cv.clear();
 
@@ -1434,15 +1451,27 @@ impl Scene {
             greeting(still, cv, th, gone);
         }
 
-        // ---- pack: brightness -> glyph, colour -> bytes. Cells nothing was painted in stay dark.
+        // ---- pack: brightness -> glyph, colour -> bytes. Cells nothing was painted in show the dust (the flowers only: the orchid has a
+        // sky behind it), and here and there a firefly: gold specks in the dark that climb a row every quarter second.
         let fade = smooth(0.0, 0.25, th);
-        let beat = (ts * 10.0) as u32;
+        let fly = if on_orchid { 0.0 } else { 0.5 * smooth(0.6, 2.2, th) };
+        let (climb, beat) = ((ts * 2.5) as u32, (ts * 10.0) as u32);
         for r in 0..rows {
             for c in 0..cols {
                 let i = r * cols + c;
                 let j = i * 3;
-                let (mut l, col) = if cv.lum[i] >= 0.0 { (cv.lum[i], [cv.rgb[j], cv.rgb[j + 1], cv.rgb[j + 2]]) } else { (0.0, [0.0; 3]) };
-                l = l.max(0.0).powf(CONTRAST) * fade; // darks go darker, so the shapes stand out
+                let painted = cv.lum[i] >= 0.0;
+                let (mut l, mut col) = if painted {
+                    (cv.lum[i].max(0.0).powf(CONTRAST), [cv.rgb[j], cv.rgb[j + 1], cv.rgb[j + 2]]) // darks go darker, so the shapes stand out
+                } else if on_orchid {
+                    (0.0, [0.0; 3])
+                } else {
+                    (dust[i] * cv.veil[i], DUST)
+                };
+                if !painted && l < 0.1 && fly > 0.0 && hash3(c as u32, r as u32 + climb, 77) % 1000 < 2 {
+                    (l, col) = (fly, FIREFLY);
+                }
+                l *= fade;
                 let mut level = 0;
                 while level < LEVELS.len() && l >= LEVELS[level] {
                     level += 1;
@@ -1453,7 +1482,7 @@ impl Scene {
                     continue;
                 }
                 let glyph = start[level] as u32 + hash3(r as u32, c as u32, beat) % count[level] as u32;
-                let k = (0.32 + 0.95 * l) * 1.6 * 255.0;
+                let k = (if painted { 0.32 + 0.95 * l } else { 0.45 + 0.75 * l }) * 1.6 * 255.0;
                 cells[o] = (col[0] * k).min(255.0) as u8;
                 cells[o + 1] = (col[1] * k).min(255.0) as u8;
                 cells[o + 2] = (col[2] * k).min(255.0) as u8;

@@ -828,12 +828,36 @@ function moonPhase() {
   return ((((jd - 2451550.26) / 29.530588853) % 1) + 1) % 1;
 }
 const NY_CLOCK = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "numeric", hour12: false });
-function nyHour() {
-  if (preview.on && preview.hour !== null) return preview.hour;
-  if (query.has("hour")) return parseFloat(query.get("hour")) || 0;
+function nyClock() {
   const parts = NY_CLOCK.formatToParts(new Date());
   const get = (t) => parseInt(parts.find((x) => x.type === t).value, 10);
   return (get("hour") % 24) + get("minute") / 60;
+}
+function nyHour() {
+  if (preview.on && preview.hour !== null) return preview.hour;
+  if (query.has("hour")) return parseFloat(query.get("hour")) || 0;
+  return nyClock();
+}
+// Sunrise and sunset in New York today, as clock hours (NOAA's simple solar formulas: good to a few minutes).
+function sunTimes() {
+  const now = new Date(), rad = Math.PI / 180, lat = 40.7128 * rad, lon = -74.006;
+  const day = Math.floor((now - Date.UTC(now.getUTCFullYear(), 0, 0)) / 86400000);
+  const B = (360 / 365) * (day - 81) * rad;
+  const eot = 9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B);                  // minutes
+  const decl = 23.44 * rad * Math.sin((360 / 365) * (day + 284) * rad);
+  const cosH = (Math.sin(-0.833 * rad) - Math.sin(lat) * Math.sin(decl)) / (Math.cos(lat) * Math.cos(decl));
+  const half = (Math.acos(Math.min(1, Math.max(-1, cosH))) / rad) / 15;                          // hours from solar noon to sunrise
+  const utcNoon = 12 - lon / 15 - eot / 60;
+  const utc = now.getUTCHours() + now.getUTCMinutes() / 60, ny = nyClock();
+  const off = ((ny - utc + 36) % 24) - 12;                                                       // New York's offset from UTC, with daylight time
+  return [utcNoon + off - half, utcNoon + off + half];
+}
+// The sky is drawn for a day that runs from 6:30 (sunrise) to 18:30 (sunset); the real clock is stretched to fit, so the sunset always
+// lands where the sky is gold and short winter days stay short. ?hour= and the preview scenes give the drawn hour directly.
+function skyHour() {
+  if ((preview.on && preview.hour !== null) || query.has("hour")) return nyHour();
+  const h = nyClock(), [sr, ss] = sunTimes();
+  return h < sr ? (h * 6.5) / sr : h < ss ? 6.5 + ((h - sr) * 12) / (ss - sr) : 18.5 + ((h - ss) * 5.5) / (24 - ss);
 }
 async function loadWeather() {
   if (preview.on) return;
@@ -862,7 +886,7 @@ const SKY_KEYS = [
 ];
 const lerp3 = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
 function skyUniforms(p, t) {
-  const h = nyHour();
+  const h = skyHour();
   let k = 1; while (k < SKY_KEYS.length - 1 && SKY_KEYS[k][0] < h) k++;
   const [h0, t0, g0] = SKY_KEYS[k - 1], [h1, t1, g1] = SKY_KEYS[k];
   const f = Math.min(1, Math.max(0, (h - h0) / (h1 - h0)));
@@ -872,7 +896,10 @@ function skyUniforms(p, t) {
   const rain = (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || storm;
   const fog = code === 45 || code === 48;
   const cloud = Math.max(sky.cloud, code === 3 ? 0.85 : 0, rain || snow || storm ? 0.9 : 0, code === 2 ? 0.5 : 0, code === 1 ? 0.2 : 0);
-  const grey = Math.min(0.75, cloud * 0.55 + (rain ? 0.2 : 0)), dim = storm ? 0.55 : rain ? 0.72 : 1;
+  // the sunrise and the sunset come first: weather greys and darkens the sky, but never takes the gold out of it
+  const gold = Math.max(0, 1 - Math.abs(h - 18.5) / 1.7, 1 - Math.abs(h - 6.5) / 1.3);
+  const grey = Math.min(0.75, cloud * 0.55 + (rain ? 0.2 : 0)) * (1 - 0.8 * gold);
+  const dim0 = storm ? 0.55 : rain ? 0.72 : 1, dim = dim0 + (1 - dim0) * 0.7 * gold;
   const lum = (c) => (c[0] + c[1] + c[2]) / 3;
   top = lerp3(top, Array(3).fill(lum(top)), grey).map((v) => v * dim);
   hor = lerp3(hor, Array(3).fill(lum(hor)), grey).map((v) => v * dim);
@@ -880,7 +907,7 @@ function skyUniforms(p, t) {
   if (LOCAL && query.has("flash")) sky.flash = 0.9;
   else if (storm && sky.flash <= 0 && Math.random() < 0.004) sky.flash = 1, sky.bolt = 0.2 + 0.6 * Math.random();
   sky.flash = Math.max(0, sky.flash - 0.07);
-  const sunU = (h - 6) / 13;
+  const sunU = Math.min(1, Math.max(0, (h - 6.5) / 12));   // 0 at sunrise, 1 at sunset
   // the moon keeps its own hours: it rises about 50 minutes later each day, so a full moon rises at sunset and a first quarter at noon
   const mp = moonPhase(), tm = (((h - 6 - 24 * mp) % 24) + 24) % 24, moonU = tm / 13;
   const moonUp = tm <= 13 && night;                 // only in the dark: a moon beside the sun looks wrong in a drawn sky
@@ -904,7 +931,9 @@ function skyUniforms(p, t) {
   gl.uniform1f(p.u.uPlaneDir, Math.floor(cyc) % 2 ? -1 : 1);
   gl.uniform1f(p.u.uPlaneY, 0.30 + 0.12 * (Math.sin(Math.floor(cyc) * 12.9898) * 0.5 + 0.5));
   gl.uniform1f(p.u.uWind, sky.wind);
-  gl.uniform3f(p.u.uSun, 0.1 + 0.8 * sunU, 0.64 - 0.5 * Math.sin(Math.PI * sunU), h >= 6 && h <= 19 && clear ? 1 : 0);
+  // the window faces west, over Manhattan from Queens: the sun comes in from the south (the left) in the afternoon and sets behind the skyline
+  const showSun = h >= 6.5 && h <= 19 && (clear || (gold > 0.25 && !rain && !snow));
+  gl.uniform3f(p.u.uSun, -0.45 + 0.82 * sunU, 0.64 - 0.44 * Math.sin(Math.PI * sunU * 0.98), showSun ? 1 : 0);
   gl.uniform3f(p.u.uMoon, 0.1 + 0.8 * moonU, 0.64 - 0.5 * Math.sin(Math.PI * moonU), moonUp && clear ? 1 : 0);
   gl.uniform1f(p.u.uMoonP, mp);
   gl.uniform1f(p.u.uDim, 0.26 + 0.64 * Math.min(1, Math.max(0, ((lum(top) + lum(hor)) / 2 - 0.05) / 0.55)));   // how bright the room is: full by day, dim at night
