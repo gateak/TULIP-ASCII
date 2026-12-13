@@ -884,8 +884,7 @@ function skyUniforms(p, t) {
   const sunU = (h - 6) / 13;
   // the moon keeps its own hours: it rises about 50 minutes later each day, so a full moon rises at sunset and a first quarter at noon
   const mp = moonPhase(), tm = (((h - 6 - 24 * mp) % 24) + 24) % 24, moonU = tm / 13;
-  const moonLit = (1 - Math.cos(2 * Math.PI * mp)) / 2;
-  const moonUp = tm <= 13 && (night || moonLit > 0.06);
+  const moonUp = tm <= 13 && night;                 // only in the dark: a moon beside the sun looks wrong in a drawn sky
   const clear = cloud < 0.75 && !fog;
   gl.uniform1f(p.u.uSkyOn, 1);
   gl.uniform1f(p.u.uTime, t);
@@ -962,7 +961,7 @@ function sayLines() {
 const VARIANTS = [
   ["day, clear", 13, 0, 0, 0.2], ["dusk", 18.4, 0, 0, 0.2], ["night", 22, 0, 0, 0.2], ["cloudy", 14, 3, 0, 0.9], ["rain", 15, 63, 0, 0.9],
   ["snow", 11, 73, 0, 0.9], ["fog", 9, 45, 0, 0.9], ["storm", 20, 95, 0, 0.9], ["plane", 14, 0, 0, 0.2, true],
-  ["waxing crescent", 20, 0, 0, 0.2, false, 0.1], ["first quarter", 18, 0, 0, 0.2, false, 0.25], ["full moon", 22.5, 0, 0, 0.2, false, 0.5], ["last quarter", 3, 0, 0, 0.2, false, 0.75], ["christmas", 20.5, 0, 1, 0.2], ["new year", 23.5, 0, 2, 0.2], ["valentine's", 16.5, 0, 3, 0.2], ["live again", null, null, null, null],
+  ["waxing crescent", 20, 0, 0, 0.2, false, 0.1], ["first quarter", 20.5, 0, 0, 0.2, false, 0.25], ["full moon", 22.5, 0, 0, 0.2, false, 0.5], ["last quarter", 3, 0, 0, 0.2, false, 0.75], ["christmas", 20.5, 0, 1, 0.2], ["new year", 23.5, 0, 2, 0.2], ["valentine's", 16.5, 0, 3, 0.2], ["live again", null, null, null, null],
 ];
 let variant = -1;
 function cycleVariant() {

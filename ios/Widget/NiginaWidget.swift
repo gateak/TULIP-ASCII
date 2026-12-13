@@ -203,9 +203,9 @@ private struct Sky {
         // the moon keeps its own hours: a full moon rises at sunset, a first quarter at noon. Same path as the sun.
         let p = moonPhase(date)
         let tm = ((h - 6 - 24 * p).truncatingRemainder(dividingBy: 24) + 24).truncatingRemainder(dividingBy: 24)
-        let moonU = tm / 13, lit = (1 - cos(2 * Double.pi * p)) / 2
+        let moonU = tm / 13
         phase = p
-        moon = clear && tm <= 13 && (night || lit > 0.06) ? (0.1 + 0.8 * moonU, 0.58 - 0.42 * sin(Double.pi * moonU)) : nil
+        moon = clear && tm <= 13 && night ? (0.1 + 0.8 * moonU, 0.58 - 0.42 * sin(Double.pi * moonU)) : nil
         seed = (date.timeIntervalSince1970 / 3600).rounded(.down)
     }
 
