@@ -187,18 +187,18 @@ vec3 skyAt(ivec2 cell) {
     float px = (uPlaneDir > 0.0 ? uPlane : 1.0 - uPlane) * 1.3 - 0.15;
     vec2 d = vec2((q.x - px) * float(uGrid.x), (q.y - uPlaneY) * float(uGrid.y)) * vec2(1.0, 1.0);
     float k = uPlaneDir;                                  // k: the way it faces
-    float scale = max(1.0, float(uGrid.x) / 150.0);       // a tiny, faraway plane: about eight cells long
+    float scale = max(1.0, float(uGrid.x) / 150.0);       // a tiny, faraway plane: about nine cells long
     float u = d.x * k / scale, v = d.y / scale;           // along the body, nose at +u
-    bool body = u > -4.0 && u < 4.0 && v > -0.5 && v < 0.5;
+    bool body = u > -4.5 && u < 4.5 && v > -0.5 && v < 0.5;
     bool wing = u > -1.5 && u < 1.5 && v >= 0.5 && v < 1.5;
-    bool fin = u > -4.0 && u < -2.5 && v > -1.5 && v <= -0.5;
+    bool fin = u > -4.5 && u < -3.0 && v > -1.5 && v <= -0.5;
     if (uStars > 0.0) {
       if (body || wing || fin) sky = mix(sky, vec3(0.34, 0.38, 0.56), 0.9);                            // dim in the moonlight
       if (body && fract(uTime * 1.5) < 0.5 && u < -1.5) sky = vec3(1.0, 0.2, 0.2);                       // a blinking red light
       else if (wing && fract(uTime * 1.1 + 0.4) < 0.5) sky = vec3(0.4, 1.0, 0.5);
     } else {
       if (body || wing || fin) sky = vec3(0.97, 0.97, 1.0);
-      else if (u < -4.5 && u > -22.0 && v > -0.5 && v < 0.5 && uCloud < 0.9) sky = mix(sky, vec3(1.0), 0.5 * (1.0 + (u + 4.5) / 17.5));   // a short trail
+      else if (u < -5.0 && u > -22.0 && v > -0.5 && v < 0.5 && uCloud < 0.9) sky = mix(sky, vec3(1.0), 0.5 * (1.0 + (u + 5.0) / 17.0));   // a short trail
     }
   }
   if (uHoliday == 2.0) {                            // New Year: fireworks, one burst after another
@@ -243,15 +243,19 @@ vec3 skyAt(ivec2 cell) {
     }
     if (y > base - near && y < base) sky = mix(hazeC, vec3(0.03, 0.03, 0.07), 0.82) * (1.0 - 0.8 * nightK);
   }
-  // rain: slanted streaks, a few columns at a time
+  // rain: two layers of thin slanted streaks, a faint slow one far away and a brighter, longer, faster one near
   if (uRain > 0.0) {
     // the wind pushes the whole shower to the right and the left, slowly, with a quicker flutter on top
     float sway = (9.0 * sin(uTime * 0.35) + 3.5 * sin(uTime * 0.9 + 1.7)) * (0.4 + uWind);
-    float col = floor((float(cell.x) + sway) * 0.5) + floor(float(cell.y) * 0.15);
-    float hr = hash(vec2(col, 3.0));
-    if (hr < uRain * 0.45) {
-      float ph = fract(float(cell.y) * 0.07 - uTime * (2.2 + 1.6 * hash(vec2(col, 9.0))) + hash(vec2(col, 5.0)));
-      if (ph < 0.3) sky = mix(sky, vec3(0.62, 0.72, 1.0), 0.85);
+    float lean = 0.18 + 0.2 * uWind;                                                  // how far the drops slant
+    for (int L = 0; L < 2; L++) {
+      float near = float(L);
+      float col = floor(float(cell.x) + sway * (0.6 + 0.4 * near) + cf.y * lean) + 57.0 * near;
+      if (hash(vec2(col, 3.0)) < uRain * mix(0.26, 0.11, near)) {
+        float freq = mix(0.08, 0.035, near);
+        float ph = fract(cf.y * freq - uTime * mix(2.0, 1.8, near) * (1.0 + 0.4 * hash(vec2(col, 9.0))) + hash(vec2(col, 5.0)));
+        if (ph < mix(0.34, 0.28, near)) sky = mix(sky, mix(vec3(0.5, 0.6, 0.92), vec3(0.78, 0.86, 1.0), near), mix(0.5, 0.9, near));
+      }
     }
   }
   // snow: flakes that fall and sway, one cell at a time
