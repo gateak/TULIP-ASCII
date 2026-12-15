@@ -181,9 +181,9 @@ private struct Sky {
         let sunU = min(1, max(0, (h - 6.5) / 12))
         // there is always one of them: the sun from sunrise to just after sunset, the moon the rest of the night. Same as the app's.
         let sunUp = h >= 6.5 && h <= 19
-        let v = clear ? 1.0 : fog > 0 ? 0.6 : isRain || isSnow ? 0.55 : 0.7
+        let v = clear ? 1.0 : isStorm ? 0.2 : isRain || isSnow ? 0.28 : fog > 0 ? 0.45 : 0.6
         veil = v
-        sunVeil = max(v, gold)
+        sunVeil = isRain || isSnow ? v : max(v, gold)
         sun = sunUp ? (0.1 + 0.4 * sunU, 0.58 - 0.40 * sin(Double.pi * sunU * 0.98)) : nil
         let p = moonPhase(date)
         let moonU = ((h - 19).truncatingRemainder(dividingBy: 24) + 24).truncatingRemainder(dividingBy: 24) / 11.5
@@ -222,7 +222,7 @@ private struct Sky {
         if let s = sun {
             let r = hypot((q.0 - s.x) * Double(cols), (q.1 - s.y) * Double(rows))
             let u = Double(min(cols, rows))
-            if r < u * 0.11 { c = mix(c, (1.0, 0.92, 0.45), sunVeil) } else if r < u * 0.135 { c = mix(c, (1.0, 0.75, 0.3), 0.55 * sunVeil * sunVeil) }
+            if r < u * 0.11 { c = mix(c, mix((0.92, 0.92, 0.88), (1.0, 0.92, 0.45), sunVeil), sunVeil) } else if r < u * 0.135 { c = mix(c, (1.0, 0.75, 0.3), 0.55 * sunVeil * sunVeil) }
         }
         do {                                            // the skyline across the water: the Empire State and One World Trade among it
             let x = q.0, y = q.1, base = 1.0

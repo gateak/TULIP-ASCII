@@ -165,7 +165,7 @@ vec3 skyAt(ivec2 cell) {
   float r = length(dv);
   if (uSun.z > 0.0) {
     float pot = 42.0 * min(float(uGrid.y) * SILL / 206.0, float(uGrid.x) * 0.5 / 146.0);   // half the pot's rim, in cells: the sun is as wide as the pot
-    if (r < pot) sky = mix(sky, vec3(1.0, 0.92, 0.45), uSun.z);
+    if (r < pot) sky = mix(sky, mix(vec3(0.92, 0.92, 0.88), vec3(1.0, 0.92, 0.45), uSun.z), uSun.z);   // behind thick cloud: whiter, like a sun through overcast
     else if (r < pot + 5.0) sky = mix(sky, vec3(1.0, 0.75, 0.3), 0.55 * uSun.z * uSun.z);   // the halo fades fastest behind cloud
   }
   // Christmas: Santa's sleigh crosses instead of a plane
@@ -913,7 +913,8 @@ function skyUniforms(p, t) {
   // there is always one of them: the sun from sunrise to just after sunset, the moon the rest of the night, crossing the sky by morning
   const mp = moonPhase(), sunUp = h >= 6.5 && h <= 19, moonU = (((h - 19) % 24) + 24) % 24 / 11.5;
   const clear = cloud < 0.75 && !fog;
-  const veil = clear ? 1 : fog ? 0.6 : rain || snow ? 0.55 : 0.7;   // behind cloud, rain or fog: paler, never gone
+  // how strongly they show, never 0: full in a clear sky, softer behind cloud, a faint pale disc through rain, snow or a storm
+  const veil = clear ? 1 : storm ? 0.2 : rain || snow ? 0.28 : fog ? 0.45 : 0.6;
   gl.uniform1f(p.u.uSkyOn, 1);
   gl.uniform1f(p.u.uTime, t);
   gl.uniform2i(p.u.uGrid, cols, rows);
@@ -934,7 +935,7 @@ function skyUniforms(p, t) {
   gl.uniform1f(p.u.uPlaneY, 0.30 + 0.12 * (Math.sin(Math.floor(cyc) * 12.9898) * 0.5 + 0.5));
   gl.uniform1f(p.u.uWind, sky.wind);
   // the window faces west, over Manhattan from Queens: the sun stays to the south (the left), climbing across the window and setting behind the skyline
-  gl.uniform3f(p.u.uSun, 0.1 + 0.4 * sunU, 0.64 - 0.44 * Math.sin(Math.PI * sunU * 0.98), sunUp ? Math.max(veil, gold) : 0);
+  gl.uniform3f(p.u.uSun, 0.1 + 0.4 * sunU, 0.64 - 0.44 * Math.sin(Math.PI * sunU * 0.98), sunUp ? (rain || snow ? veil : Math.max(veil, gold)) : 0);
   gl.uniform3f(p.u.uMoon, 0.1 + 0.8 * moonU, 0.64 - 0.5 * Math.sin(Math.PI * moonU), sunUp ? 0 : veil);
   gl.uniform1f(p.u.uMoonP, mp);
   gl.uniform1f(p.u.uDim, 0.26 + 0.64 * Math.min(1, Math.max(0, ((lum(top) + lum(hor)) / 2 - 0.05) / 0.55)));   // how bright the room is: full by day, dim at night
