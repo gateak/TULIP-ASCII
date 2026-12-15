@@ -141,31 +141,33 @@ vec3 skyAt(ivec2 cell) {
     }
     sky = mix(sky, vec3(0.95, 0.95, 1.0), uStars * 0.85 * tw);
   }
-  // the moon, with its real phase, the same size as the sun and drawn first so the sun is in front of it
-  if (uMoon.z > 0.5) {
+  // fog dims and greys the sky; the sun and the moon are drawn over it, so they still show through
+  sky = mix(sky, vec3(lum * 0.6 + 0.22), uFog * 0.75);
+  vec3 bare = sky;
+  // the moon, with its real phase, the same size as the sun and drawn first so the sun is in front of it.
+  // uMoon.z and uSun.z: how strongly each shows, 1 in a clear sky, paler behind clouds, but never gone
+  if (uMoon.z > 0.0) {
     float R = 42.0 * min(float(uGrid.y) * SILL / 206.0, float(uGrid.x) * 0.5 / 146.0);
     vec2 mq = vec2((q.x - uMoon.x) * float(uGrid.x), (q.y - uMoon.y) * float(uGrid.y) * 2.0) / R;
     if (dot(mq, mq) < 1.0) {
       // a drawn moon: the disc, minus a slightly smaller disc that hides the dark side (a little tilted, like a drawing)
-      float k = cos(6.2831853 * uMoonP), d = max(0.05, 0.95 - k);
+      float k = cos(6.2831853 * uMoonP), d = max(0.2, 0.95 - k);          // even at new moon, a thin crescent
       vec2 shade = vec2((uMoonP < 0.5 ? -1.0 : 1.0) * d, -0.2 * d);       // waxing: the right side shines; waning: the left
       bool lit = length(mq - shade) > 0.95;
       if (lit) {
-        sky = vec3(0.93, 0.92, 0.80);
-        if (hash(floor(mq * 7.0) + 31.0) > 0.82) sky = vec3(0.80, 0.80, 0.70);  // a few grey seas
-      } else sky = mix(uTop, uHor, pow(q.y, 1.3));                              // the dark side is not drawn: just the bare sky, so it hides the stars behind it
+        vec3 m = hash(floor(mq * 7.0) + 31.0) > 0.82 ? vec3(0.80, 0.80, 0.70) : vec3(0.93, 0.92, 0.80);  // a few grey seas
+        sky = mix(bare, m, uMoon.z);
+      } else sky = mix(mix(uTop, uHor, pow(q.y, 1.3)), vec3(lum * 0.6 + 0.22), uFog * 0.75);   // the dark side is not drawn: just the bare sky, so it hides the stars behind it
     }
   }
   // sun and moon: round discs in cell units (a cell is twice as tall as wide)
   vec2 dv = vec2((q.x - uSun.x) * float(uGrid.x), (q.y - uSun.y) * float(uGrid.y) * 2.0);
   float r = length(dv);
-  if (uSun.z > 0.5) {
+  if (uSun.z > 0.0) {
     float pot = 42.0 * min(float(uGrid.y) * SILL / 206.0, float(uGrid.x) * 0.5 / 146.0);   // half the pot's rim, in cells: the sun is as wide as the pot
-    if (r < pot) sky = vec3(1.0, 0.92, 0.45);
-    else if (r < pot + 5.0) sky = mix(sky, vec3(1.0, 0.75, 0.3), 0.55);
+    if (r < pot) sky = mix(sky, vec3(1.0, 0.92, 0.45), uSun.z);
+    else if (r < pot + 5.0) sky = mix(sky, vec3(1.0, 0.75, 0.3), 0.55 * uSun.z * uSun.z);   // the halo fades fastest behind cloud
   }
-  // fog dims and greys everything
-  sky = mix(sky, vec3(lum * 0.6 + 0.22), uFog * 0.75);
   // Christmas: Santa's sleigh crosses instead of a plane
   if (uPlane >= 0.0 && uHoliday == 1.0) {
     float px = (uPlaneDir > 0.0 ? uPlane : 1.0 - uPlane) * 1.3 - 0.15;
@@ -908,10 +910,10 @@ function skyUniforms(p, t) {
   else if (storm && sky.flash <= 0 && Math.random() < 0.004) sky.flash = 1, sky.bolt = 0.2 + 0.6 * Math.random();
   sky.flash = Math.max(0, sky.flash - 0.07);
   const sunU = Math.min(1, Math.max(0, (h - 6.5) / 12));   // 0 at sunrise, 1 at sunset
-  // the moon keeps its own hours: it rises about 50 minutes later each day, so a full moon rises at sunset and a first quarter at noon
-  const mp = moonPhase(), tm = (((h - 6 - 24 * mp) % 24) + 24) % 24, moonU = tm / 13;
-  const moonUp = tm <= 13 && night;                 // only in the dark: a moon beside the sun looks wrong in a drawn sky
+  // there is always one of them: the sun from sunrise to just after sunset, the moon the rest of the night, crossing the sky by morning
+  const mp = moonPhase(), sunUp = h >= 6.5 && h <= 19, moonU = (((h - 19) % 24) + 24) % 24 / 11.5;
   const clear = cloud < 0.75 && !fog;
+  const veil = clear ? 1 : fog ? 0.6 : rain || snow ? 0.55 : 0.7;   // behind cloud, rain or fog: paler, never gone
   gl.uniform1f(p.u.uSkyOn, 1);
   gl.uniform1f(p.u.uTime, t);
   gl.uniform2i(p.u.uGrid, cols, rows);
@@ -931,10 +933,9 @@ function skyUniforms(p, t) {
   gl.uniform1f(p.u.uPlaneDir, Math.floor(cyc) % 2 ? -1 : 1);
   gl.uniform1f(p.u.uPlaneY, 0.30 + 0.12 * (Math.sin(Math.floor(cyc) * 12.9898) * 0.5 + 0.5));
   gl.uniform1f(p.u.uWind, sky.wind);
-  // the window faces west, over Manhattan from Queens: the sun comes in from the south (the left) in the afternoon and sets behind the skyline
-  const showSun = h >= 6.5 && h <= 19 && (clear || (gold > 0.25 && !rain && !snow));
-  gl.uniform3f(p.u.uSun, -0.45 + 0.82 * sunU, 0.64 - 0.44 * Math.sin(Math.PI * sunU * 0.98), showSun ? 1 : 0);
-  gl.uniform3f(p.u.uMoon, 0.1 + 0.8 * moonU, 0.64 - 0.5 * Math.sin(Math.PI * moonU), moonUp && clear ? 1 : 0);
+  // the window faces west, over Manhattan from Queens: the sun stays to the south (the left), climbing across the window and setting behind the skyline
+  gl.uniform3f(p.u.uSun, 0.1 + 0.4 * sunU, 0.64 - 0.44 * Math.sin(Math.PI * sunU * 0.98), sunUp ? Math.max(veil, gold) : 0);
+  gl.uniform3f(p.u.uMoon, 0.1 + 0.8 * moonU, 0.64 - 0.5 * Math.sin(Math.PI * moonU), sunUp ? 0 : veil);
   gl.uniform1f(p.u.uMoonP, mp);
   gl.uniform1f(p.u.uDim, 0.26 + 0.64 * Math.min(1, Math.max(0, ((lum(top) + lum(hor)) / 2 - 0.05) / 0.55)));   // how bright the room is: full by day, dim at night
 }

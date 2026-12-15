@@ -145,6 +145,7 @@ private struct Sky {
     let cloud: Double, rain: Double, snow: Double, fog: Double
     let storm: Bool, night: Bool, clear: Bool
     let sun: (x: Double, y: Double)?, moon: (x: Double, y: Double)?
+    let veil: Double, sunVeil: Double     // how strongly the moon and the sun show: 1 in a clear sky, paler behind clouds, never gone
     let phase: Double
     let seed: Double
     let roomLight: Double               // how bright the room is: full by day, dim at night (as the app's uDim)
@@ -176,16 +177,18 @@ private struct Sky {
         hor = (h1.r * dim, h1.g * dim, h1.b * dim)
         night = h < 6 || h >= 19.5
         clear = c < 0.75 && fog == 0
-        // the window faces west, over Manhattan from Queens: the sun comes in from the south (the left) in the afternoon and sets behind the skyline
+        // the window faces west, over Manhattan from Queens: the sun stays to the south (the left), climbing across the window and setting behind the skyline
         let sunU = min(1, max(0, (h - 6.5) / 12))
-        let showSun = h >= 6.5 && h <= 19 && (clear || (gold > 0.25 && !isRain && !isSnow))
-        sun = showSun ? (-0.45 + 0.82 * sunU, 0.58 - 0.40 * sin(Double.pi * sunU * 0.98)) : nil
-        // the moon keeps its own hours: a full moon rises at sunset, a first quarter at noon. Same path as the sun.
+        // there is always one of them: the sun from sunrise to just after sunset, the moon the rest of the night. Same as the app's.
+        let sunUp = h >= 6.5 && h <= 19
+        let v = clear ? 1.0 : fog > 0 ? 0.6 : isRain || isSnow ? 0.55 : 0.7
+        veil = v
+        sunVeil = max(v, gold)
+        sun = sunUp ? (0.1 + 0.4 * sunU, 0.58 - 0.40 * sin(Double.pi * sunU * 0.98)) : nil
         let p = moonPhase(date)
-        let tm = ((h - 6 - 24 * p).truncatingRemainder(dividingBy: 24) + 24).truncatingRemainder(dividingBy: 24)
-        let moonU = tm / 13
+        let moonU = ((h - 19).truncatingRemainder(dividingBy: 24) + 24).truncatingRemainder(dividingBy: 24) / 11.5
         phase = p
-        moon = clear && tm <= 13 && night ? (0.1 + 0.8 * moonU, 0.58 - 0.42 * sin(Double.pi * moonU)) : nil
+        moon = sunUp ? nil : (0.1 + 0.8 * moonU, 0.58 - 0.42 * sin(Double.pi * moonU))
         seed = (date.timeIntervalSince1970 / 3600).rounded(.down)
         let avg = ((top.r + top.g + top.b) + (hor.r + hor.g + hor.b)) / 6
         roomLight = 0.26 + 0.64 * min(1, max(0, (avg - 0.05) / 0.55))
@@ -198,25 +201,29 @@ private struct Sky {
         let lum = (c.r + c.g + c.b) / 3
         let cx = Double(col), cy = Double(row)
         if night && hash(cx * 1.37, cy * 1.91) > 0.985 { c = mix(c, (0.95, 0.95, 1.0), clear ? 0.8 : 0.2) }
+        if fog > 0 { let g = lum * 0.6 + 0.22; c = mix(c, (g, g, g), 0.75) }   // fog first, so the sun and the moon show through it
+        let bare = c
         if let m = moon {                               // the moon, the sun's size, drawn first so the sun is in front
             let u = Double(min(cols, rows))
             let r = u * 0.11
             let mx = (q.0 - m.x) * Double(cols) / r, my = (q.1 - m.y) * Double(rows) / r
             if mx * mx + my * my < 1 {
                 // a drawn moon: the disc, minus a slightly smaller disc that hides the dark side (a little tilted)
-                let k = cos(2 * Double.pi * phase), d = max(0.05, 0.95 - k)
+                let k = cos(2 * Double.pi * phase), d = max(0.2, 0.95 - k)    // even at new moon, a thin crescent
                 let sx = (phase < 0.5 ? -1.0 : 1.0) * d, sy = -0.2 * d    // waxing: the right side shines; waning: the left
                 let lit = hypot(mx - sx, my - sy) > 0.95
-                if lit { c = hash((mx * 7).rounded(.down) + 31, (my * 7).rounded(.down) + 31) > 0.82 ? (0.80, 0.80, 0.70) : (0.93, 0.92, 0.80) }
-                else { c = mix(top, hor, pow(q.1, 1.3)) }                  // the dark side is not drawn: bare sky, hiding the stars behind it
+                if lit { c = mix(bare, hash((mx * 7).rounded(.down) + 31, (my * 7).rounded(.down) + 31) > 0.82 ? (0.80, 0.80, 0.70) : (0.93, 0.92, 0.80), veil) }
+                else {                                                      // the dark side is not drawn: bare sky, hiding the stars behind it
+                    c = mix(top, hor, pow(q.1, 1.3))
+                    if fog > 0 { let g = lum * 0.6 + 0.22; c = mix(c, (g, g, g), 0.75) }
+                }
             }
         }
         if let s = sun {
             let r = hypot((q.0 - s.x) * Double(cols), (q.1 - s.y) * Double(rows))
             let u = Double(min(cols, rows))
-            if r < u * 0.11 { c = (1.0, 0.92, 0.45) } else if r < u * 0.135 { c = mix(c, (1.0, 0.75, 0.3), 0.55) }
+            if r < u * 0.11 { c = mix(c, (1.0, 0.92, 0.45), sunVeil) } else if r < u * 0.135 { c = mix(c, (1.0, 0.75, 0.3), 0.55 * sunVeil * sunVeil) }
         }
-        if fog > 0 { let g = lum * 0.6 + 0.22; c = mix(c, (g, g, g), 0.75) }
         do {                                            // the skyline across the water: the Empire State and One World Trade among it
             let x = q.0, y = q.1, base = 1.0
             var far = 0.06 + 0.10 * hash((x * Double(cols) / 6).rounded(.down), 1)
